@@ -3,6 +3,7 @@ from django.urls import path
 from django.views.generic.base import RedirectView
 
 from nexa_backend.views import (
+    audit_logs_view,
     client_purchase_detail_view,
     client_purchases_view,
     client_detail_view,
@@ -132,6 +133,7 @@ urlpatterns = [
     path("api/inventory/products/<int:product_id>/batches", product_batches_view),
     path("api/sales", sales_view),
     path("api/dashboard/summary", dashboard_summary_view),
+    path("api/audit-logs", audit_logs_view),
     path("api/whatsapp/inbound", whatsapp_inbound_view),
     path("api/whatsapp/send", whatsapp_send_view),
     path("api/whatsapp/status", whatsapp_status_view),

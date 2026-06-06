@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from typing import Callable
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db.utils import InterfaceError, OperationalError
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from .db_logs import create_audit_log
 
 logger = logging.getLogger("nexa.security")
 
@@ -68,6 +70,67 @@ class ApiExceptionMiddleware:
                 return JsonResponse({"error": "service_unavailable"}, status=503)
             logger.exception("api_error method=%s path=%s", request.method, request.path)
             return JsonResponse({"error": "server_error"}, status=500)
+
+
+class ApiAccessLogMiddleware:
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        start_time = time.perf_counter()
+        response = self.get_response(request)
+        duration_ms = (time.perf_counter() - start_time) * 1000
+
+        if request.path.startswith("/api/"):
+            account_id = getattr(request, "account_id", None)
+            user_id = getattr(request, "user_id", None)
+            ip = str(request.META.get("REMOTE_ADDR") or "")
+            user_agent = str(request.headers.get("User-Agent") or "")
+            status_code = int(getattr(response, "status_code", 0) or 0)
+
+            # Log no arquivo/console
+            logger.info(
+                "api_access method=%s path=%s status=%s account=%s user=%s ip=%s latency=%.2fms agent=%s",
+                request.method,
+                request.path,
+                status_code,
+                account_id or "-",
+                user_id or "-",
+                ip,
+                duration_ms,
+                user_agent,
+            )
+
+            # Salvar no Banco de Dados
+            try:
+                level = "INFO"
+                event_type = "api_access"
+                if status_code >= 400:
+                    level = "WARNING"
+                if status_code >= 500:
+                    level = "ERROR"
+                
+                if status_code in (401, 403):
+                    event_type = "security_alert"
+                    level = "WARNING"
+
+                create_audit_log(
+                    account_id=account_id,
+                    event_type=event_type,
+                    level=level,
+                    message=f"API Access: {request.method} {request.path}",
+                    method=request.method,
+                    path=request.path,
+                    status_code=status_code,
+                    ip_address=ip,
+                    user_agent=user_agent,
+                    latency_ms=duration_ms,
+                    metadata={"user_id": user_id}
+                )
+            except Exception as e:
+                logger.error(f"Failed to save audit log: {e}")
+
+        return response
 
 
 class AdminAccessLogMiddleware:

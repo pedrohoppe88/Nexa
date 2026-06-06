@@ -47,6 +47,7 @@ MIDDLEWARE = [
     "nexa_backend.middleware.SecurityHeadersMiddleware",
     "nexa_backend.middleware.CorsMiddleware",
     "nexa_backend.middleware.ApiExceptionMiddleware",
+    "nexa_backend.middleware.ApiAccessLogMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

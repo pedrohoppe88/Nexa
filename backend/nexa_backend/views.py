@@ -59,6 +59,7 @@ from nexa_backend.db_inventory import (
     list_loss_reasons,
     delete_loss_reason,
 )
+from nexa_backend.db_logs import create_audit_log, list_audit_logs
 from nexa_backend.db_finance import (
     create_finance_category,
     create_finance_transaction,
@@ -832,9 +833,11 @@ def register_view(request: HttpRequest) -> JsonResponse:
         account_id = create_account(email=email, password=password, name=name, company=company or None)
     except ValueError as exc:
         if str(exc) == "email_exists":
-            logger.info("register_conflict email=%s ip=%s", email, _client_ip(request))
+            logger.warning("security_alert type=register_conflict email=%s ip=%s", email, _client_ip(request))
+            create_audit_log(None, "security_alert", "WARNING", f"Register conflict: {email}", ip_address=_client_ip(request), metadata={"email": email})
             return JsonResponse({"error": "email_exists"}, status=409)
-        logger.warning("register_failed email=%s ip=%s", email, _client_ip(request))
+        logger.error("security_alert type=register_failed email=%s ip=%s", email, _client_ip(request))
+        create_audit_log(None, "security_alert", "ERROR", f"Register failed: {email}", ip_address=_client_ip(request), metadata={"email": email})
         return JsonResponse({"error": "register_failed"}, status=400)
 
     user = get_account_by_id(account_id)
@@ -856,7 +859,7 @@ def register_view(request: HttpRequest) -> JsonResponse:
     response = JsonResponse({"accessToken": access_token, "user": user})
     _no_store(response)
     _set_refresh_cookie(response, refresh_token)
-    logger.info("register_success account_id=%s email=%s ip=%s", int(account_id), email, _client_ip(request))
+    logger.info("auth_event type=register_success account_id=%s email=%s ip=%s", int(account_id), email, _client_ip(request))
     return response
 
 
@@ -879,11 +882,12 @@ def login_view(request: HttpRequest) -> JsonResponse:
     retry_after = get_login_retry_after_seconds(identifier=email)
     if retry_after is not None and retry_after > 0:
         logger.warning(
-            "login_rate_limited email=%s ip=%s retry_after=%s",
+            "security_alert type=login_rate_limited email=%s ip=%s retry_after=%s",
             email,
             _client_ip(request),
             int(retry_after),
         )
+        create_audit_log(None, "security_alert", "WARNING", f"Login rate limited: {email}", ip_address=_client_ip(request), metadata={"email": email, "retry_after": int(retry_after)})
         return JsonResponse(
             {"error": "too_many_attempts", "retryAfterSeconds": int(retry_after)},
             status=429,
@@ -897,17 +901,19 @@ def login_view(request: HttpRequest) -> JsonResponse:
             lock_minutes=lock_minutes,
         )
         if retry_after is not None and retry_after > 0:
-            logger.warning(
-                "login_lockout email=%s ip=%s retry_after=%s",
+            logger.error(
+                "security_alert type=login_lockout email=%s ip=%s retry_after=%s",
                 email,
                 _client_ip(request),
                 int(retry_after),
             )
+            create_audit_log(None, "security_alert", "ERROR", f"Login lockout: {email}", ip_address=_client_ip(request), metadata={"email": email, "retry_after": int(retry_after)})
             return JsonResponse(
                 {"error": "too_many_attempts", "retryAfterSeconds": int(retry_after)},
                 status=429,
             )
-        logger.info("login_failed email=%s ip=%s", email, _client_ip(request))
+        logger.warning("security_alert type=login_failed email=%s ip=%s", email, _client_ip(request))
+        create_audit_log(None, "security_alert", "WARNING", f"Login failed: {email}", ip_address=_client_ip(request), metadata={"email": email})
         return JsonResponse({"error": "invalid_credentials"}, status=401)
 
     clear_login_failures(identifier=email)
@@ -923,7 +929,7 @@ def login_view(request: HttpRequest) -> JsonResponse:
     response = JsonResponse({"accessToken": access_token, "user": user})
     _no_store(response)
     _set_refresh_cookie(response, refresh_token)
-    logger.info("login_success account_id=%s email=%s ip=%s", int(account_id), email, _client_ip(request))
+    logger.info("auth_event type=login_success account_id=%s email=%s ip=%s", int(account_id), email, _client_ip(request))
     return response
 
 
@@ -970,11 +976,13 @@ def logout_view(request: HttpRequest) -> JsonResponse:
     current_refresh = request.COOKIES.get("nexa_refresh") or ""
     if current_refresh and _is_plausible_refresh_token(current_refresh):
         revoke_refresh_token(token=current_refresh)
+    else:
+        logger.warning("security_alert type=invalid_logout_token ip=%s", _client_ip(request))
 
     response = JsonResponse({"ok": True})
     _no_store(response)
     _clear_refresh_cookie(response)
-    logger.info("logout ip=%s", _client_ip(request))
+    logger.info("auth_event type=logout ip=%s", _client_ip(request))
     return response
 
 
@@ -1080,6 +1088,25 @@ def privacy_delete_view(request: HttpRequest) -> JsonResponse:
     _clear_refresh_cookie(response)
     logger.warning("account_deleted account_id=%s email=%s ip=%s ok=%s", int(account_id), email, _client_ip(request), bool(deleted))
     return response
+
+
+def audit_logs_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    limit_raw = request.GET.get("limit", "100")
+    try:
+        limit = min(500, max(1, int(limit_raw)))
+    except ValueError:
+        limit = 100
+
+    logs = list_audit_logs(account_id, limit)
+    return JsonResponse({"logs": logs})
+
 
 
 @csrf_exempt

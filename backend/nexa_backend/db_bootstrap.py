@@ -40,6 +40,7 @@ def ensure_schema() -> bool:
                 sql_dir / "50_embeddings.sql",
                 sql_dir / "50_inventory.sql",
                 sql_dir / "60_finance.sql",
+                sql_dir / "70_audit_logs.sql",
             ]
             for sql_path in sql_files:
                 if sql_path.name == "50_embeddings.sql" and not has_vector:
@@ -57,6 +58,7 @@ def ensure_schema() -> bool:
             sql_dir / "50_embeddings.sql",
             sql_dir / "50_inventory.sql",
             sql_dir / "60_finance.sql",
+            sql_dir / "70_audit_logs.sql",
         ]
         for sql_path in sql_files:
             if sql_path.name == "50_embeddings.sql" and not has_vector:

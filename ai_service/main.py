@@ -15,9 +15,14 @@ from langchain_core.tools import tool
 from langfuse.callback import CallbackHandler
 from langchain_community.embeddings import HuggingFaceEmbeddings
 import psycopg
+import time
+from starlette.requests import Request
 
 # Configuração de logs
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
 logger = logging.getLogger("nexa.ai")
 
 app = FastAPI(
@@ -25,6 +30,31 @@ app = FastAPI(
     description="Microsserviço de Inteligência Artificial para o Nexa-Agro",
     version="1.0.0"
 )
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    start_time = time.perf_counter()
+    response = await call_next(request)
+    process_time = (time.perf_counter() - start_time) * 1000
+    
+    logger.info(
+        "api_access method=%s path=%s status=%s latency=%.2fms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        process_time
+    )
+
+    if response.status_code in (401, 403):
+        logger.warning(
+            "security_alert type=unauthorized_access method=%s path=%s status=%s ip=%s agent=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            request.client.host if request.client else "unknown",
+            request.headers.get("user-agent", "unknown")
+        )
+    return response
 
 app.add_middleware(
     CORSMiddleware,

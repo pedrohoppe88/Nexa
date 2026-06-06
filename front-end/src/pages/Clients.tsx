@@ -10,6 +10,7 @@ import {
   Menu,
   MessageCircle,
   Package,
+  History,
   Pencil,
   Phone,
   Plus,
@@ -74,6 +75,7 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
   { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
+  { label: 'Logs', icon: History, to: '/logs', key: 'logs' },
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]

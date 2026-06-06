@@ -203,6 +203,39 @@ async function startSock() {
 }
 
 const app = express();
+
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on("finish", () => {
+    const duration = Date.now() - start;
+    logger.info(
+      {
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        latency: `${duration}ms`,
+        agent: req.headers["user-agent"],
+      },
+      "api_access"
+    );
+
+    if (res.statusCode === 401 || res.statusCode === 403) {
+      logger.warn(
+        {
+          type: "unauthorized_access",
+          method: req.method,
+          path: req.path,
+          status: res.statusCode,
+          ip: req.ip || req.connection.remoteAddress,
+          agent: req.headers["user-agent"],
+        },
+        "security_alert"
+      );
+    }
+  });
+  next();
+});
+
 app.use(
   express.json({
     limit: "1mb",

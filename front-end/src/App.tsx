@@ -11,6 +11,7 @@ import Sales from './pages/Sales'
 import Finance from './pages/Finance'
 import Plans from './pages/Plans'
 import WhatsApp from './pages/WhatsApp'
+import Logs from './pages/Logs'
 import Status from './pages/Status'
 import ProtectedRoute from './components/ProtectedRoute'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -155,6 +156,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <WhatsApp />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/logs"
+          element={
+            <ProtectedRoute>
+              <Logs />
             </ProtectedRoute>
           }
         />
