@@ -9,6 +9,7 @@ import Clients from './pages/Clients'
 import Products from './pages/Products'
 import Sales from './pages/Sales'
 import Finance from './pages/Finance'
+import Plans from './pages/Plans'
 import WhatsApp from './pages/WhatsApp'
 import Status from './pages/Status'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -162,6 +163,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Finance />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/planos"
+          element={
+            <ProtectedRoute>
+              <Plans />
             </ProtectedRoute>
           }
         />

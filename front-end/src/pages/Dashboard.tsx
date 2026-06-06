@@ -565,15 +565,16 @@ export default function Dashboard() {
           data-testid="app-sidebar-upgrade-card"
           className="absolute bottom-5 left-5 right-5 rounded-2xl bg-gradient-to-br from-agro-600 to-agro-800 p-4 text-white shadow-leaf"
         >
-          <p className="text-sm font-semibold">Plano Pro</p>
+          <p className="text-sm font-semibold">Módulos disponíveis</p>
           <p className="mt-1 text-xs text-agro-100">
-            Desbloqueie relatórios avançados e IA preditiva.
+            Clima IA, Financeiro, Rastreabilidade e mais.
           </p>
           <button
             data-testid="app-sidebar-upgrade-btn"
-            className="mt-3 w-full rounded-lg bg-white/15 px-3 py-2 text-xs font-semibold hover:bg-white/25"
+            onClick={() => navigate('/planos')}
+            className="mt-3 w-full rounded-lg bg-white/15 px-3 py-2 text-xs font-semibold hover:bg-white/25 transition-colors"
           >
-            Fazer upgrade
+            Ver planos e módulos
           </button>
         </div>
       </aside>
