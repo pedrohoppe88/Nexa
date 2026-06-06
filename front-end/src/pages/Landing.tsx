@@ -12,6 +12,7 @@ import {
   BarChart3,
   ShieldCheck,
   Leaf,
+  TreeDeciduous,
   CheckCircle2,
   Menu,
   X,
@@ -243,7 +244,7 @@ function TrustStrip() {
     { icon: Tractor, label: 'Milho' },
     { icon: Leaf, label: 'Trigo' },
     { icon: Factory, label: 'Beneficiamento' },
-    { icon: Sun, label: 'Pecuária' },
+    { icon: TreeDeciduous, label: 'Oliveira' },
   ]
   return (
     <section className="bg-white">
@@ -302,7 +303,8 @@ function ParaQuem() {
             </span>
             <h2 className="mt-3 text-4xl font-black leading-tight tracking-tight text-slate-900 sm:text-5xl">
               Feito pra cada elo
-              <br /> da cadeia produtiva.
+              <br /> da{' '}
+              <span className="text-earth-700">cadeia produtiva</span>.
             </h2>
           </div>
           <p className="text-base text-slate-600 md:col-span-5">
@@ -312,68 +314,77 @@ function ParaQuem() {
         </div>
 
         <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {items.map(({ icon: Icon, title, desc, bullets, highlight }) => (
-            <div
-              key={title}
-              className={
-                highlight
-                  ? 'relative rounded-3xl bg-gradient-to-br from-agro-700 via-agro-800 to-agro-900 p-7 text-white shadow-2xl shadow-agro-900/30'
-                  : 'rounded-3xl border border-slate-200 bg-white p-7 transition hover:-translate-y-1 hover:border-agro-200 hover:shadow-leaf'
-              }
-            >
-              {highlight && (
-                <span className="absolute -top-3 left-7 rounded-full bg-earth-300 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-earth-900">
-                  Mais usado
-                </span>
-              )}
+          {items.map(({ icon: Icon, title, desc, bullets, highlight }) => {
+            const accentTitle = title === 'Produtores rurais' || title === 'Indústria e beneficiamento'
+            return (
               <div
+                key={title}
                 className={
                   highlight
-                    ? 'flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white'
-                    : 'flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700'
+                    ? 'relative rounded-3xl bg-gradient-to-br from-agro-700 via-agro-800 to-agro-900 p-7 text-white shadow-2xl shadow-agro-900/30'
+                    : 'rounded-3xl border border-slate-200 bg-white p-7 transition hover:-translate-y-1 hover:border-agro-200 hover:shadow-leaf'
                 }
               >
-                <Icon className="h-6 w-6" />
-              </div>
-              <h3
-                className={
-                  highlight
-                    ? 'mt-5 text-xl font-bold text-white'
-                    : 'mt-5 text-xl font-bold text-slate-900'
-                }
-              >
-                {title}
-              </h3>
-              <p
-                className={
-                  highlight ? 'mt-2 text-sm text-agro-50/90' : 'mt-2 text-sm text-slate-600'
-                }
-              >
-                {desc}
-              </p>
-              <ul className="mt-5 space-y-2">
-                {bullets.map((b) => (
-                  <li
-                    key={b}
-                    className={
-                      highlight
-                        ? 'flex items-center gap-2 text-sm font-medium text-white'
-                        : 'flex items-center gap-2 text-sm text-slate-700'
-                    }
-                  >
-                    <CheckCircle2
+                {highlight && (
+                  <span className="absolute -top-3 left-7 rounded-full bg-earth-300 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-earth-900">
+                    Mais usado
+                  </span>
+                )}
+                <div
+                  className={
+                    highlight
+                      ? 'flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white'
+                      : 'flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700'
+                  }
+                >
+                  <Icon className="h-6 w-6" />
+                </div>
+                <h3
+                  className={
+                    highlight
+                      ? 'mt-5 text-xl font-bold text-white'
+                      : `mt-5 text-xl font-bold ${accentTitle ? 'text-earth-800' : 'text-slate-900'}`
+                  }
+                >
+                  {accentTitle ? (
+                    <span className="inline-flex items-center rounded-lg bg-earth-50 px-2 py-1 ring-1 ring-earth-200">
+                      {title}
+                    </span>
+                  ) : (
+                    title
+                  )}
+                </h3>
+                <p
+                  className={
+                    highlight ? 'mt-2 text-sm text-agro-50/90' : 'mt-2 text-sm text-slate-600'
+                  }
+                >
+                  {desc}
+                </p>
+                <ul className="mt-5 space-y-2">
+                  {bullets.map((b) => (
+                    <li
+                      key={b}
                       className={
                         highlight
-                          ? 'h-4 w-4 flex-shrink-0 text-agro-300'
-                          : 'h-4 w-4 flex-shrink-0 text-agro-600'
+                          ? 'flex items-center gap-2 text-sm font-medium text-white'
+                          : 'flex items-center gap-2 text-sm text-slate-700'
                       }
-                    />
-                    {b}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                    >
+                      <CheckCircle2
+                        className={
+                          highlight
+                            ? 'h-4 w-4 flex-shrink-0 text-agro-300'
+                            : 'h-4 w-4 flex-shrink-0 text-agro-600'
+                        }
+                      />
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
         </div>
       </div>
     </section>
@@ -389,33 +400,83 @@ function Plataforma() {
       icon: Users,
       title: 'Clientes & associados',
       desc: 'Produtores, cooperados e clientes em um único cadastro. Histórico completo e segmentação.',
+      tone: 'agro',
     },
     {
-      icon: Package,
+      icon: TreeDeciduous,
       title: 'Produtos & insumos',
-      desc: 'Sementes, defensivos, fertilizantes e grãos. Lotes, validades e preços por safra.',
+      desc: 'Insumos e produtos com organização por safra, incluindo olivicultura. Lotes, validades e preços.',
+      tone: 'earth',
     },
     {
       icon: ShoppingCart,
       title: 'Vendas & pedidos',
       desc: 'Da cotação à nota. Vendedores, comissões e fechamento de safra sem dor.',
+      tone: 'amber',
     },
     {
       icon: MessageCircle,
       title: 'WhatsApp integrado',
       desc: 'QR Code, histórico e respostas rápidas. Atenda onde o produtor já está.',
+      tone: 'emerald',
     },
     {
       icon: BarChart3,
       title: 'Painel da safra',
       desc: 'Faturamento e produtividade por cultura e região, em tempo real.',
+      tone: 'sky',
     },
     {
       icon: ShieldCheck,
       title: 'Seguro e LGPD',
       desc: 'Controle de acesso por usuário e backup automático. Dados protegidos.',
+      tone: 'slate',
     },
   ]
+
+  const toneStyles: Record<
+    string,
+    { cardHover: string; bar: string; iconWrap: string; iconHover: string }
+  > = {
+    agro: {
+      cardHover: 'hover:border-agro-300 hover:shadow-leaf',
+      bar: 'bg-agro-500',
+      iconWrap: 'bg-agro-50 text-agro-700 ring-1 ring-agro-100',
+      iconHover: 'group-hover:bg-agro-600 group-hover:text-white',
+    },
+    earth: {
+      cardHover: 'hover:border-earth-300 hover:shadow-lg hover:shadow-earth-200/40',
+      bar: 'bg-earth-500',
+      iconWrap: 'bg-earth-50 text-earth-700 ring-1 ring-earth-100',
+      iconHover: 'group-hover:bg-earth-500 group-hover:text-white',
+    },
+    amber: {
+      cardHover: 'hover:border-amber-300 hover:shadow-lg hover:shadow-amber-200/40',
+      bar: 'bg-amber-500',
+      iconWrap: 'bg-amber-50 text-amber-700 ring-1 ring-amber-100',
+      iconHover: 'group-hover:bg-amber-500 group-hover:text-white',
+    },
+    emerald: {
+      cardHover: 'hover:border-emerald-300 hover:shadow-lg hover:shadow-emerald-200/40',
+      bar: 'bg-emerald-500',
+      iconWrap: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100',
+      iconHover: 'group-hover:bg-emerald-600 group-hover:text-white',
+    },
+    sky: {
+      cardHover: 'hover:border-sky-300 hover:shadow-lg hover:shadow-sky-200/40',
+      bar: 'bg-sky-500',
+      iconWrap: 'bg-sky-50 text-sky-700 ring-1 ring-sky-100',
+      iconHover: 'group-hover:bg-sky-600 group-hover:text-white',
+    },
+    slate: {
+      cardHover: 'hover:border-slate-300 hover:shadow-lg hover:shadow-slate-200/40',
+      bar: 'bg-slate-800',
+      iconWrap: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200',
+      iconHover: 'group-hover:bg-slate-900 group-hover:text-white',
+    },
+  }
+
+  const styleFor = (tone: string) => toneStyles[tone] || toneStyles.agro
 
   return (
     <section id="recursos" className="bg-slate-50 py-24">
@@ -457,14 +518,14 @@ function Plataforma() {
                 <p className="mt-2 text-3xl font-black">R$ 482k</p>
                 <p className="mt-1 text-xs font-semibold text-agro-200">+18% vs. anterior</p>
               </div>
-              <div className="rounded-2xl border border-slate-100 p-5">
+              <div className="rounded-2xl border border-earth-200 bg-earth-50/60 p-5 ring-1 ring-earth-200">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
                   Produtores ativos
                 </p>
                 <p className="mt-2 text-3xl font-black text-slate-900">312</p>
-                <p className="mt-1 text-xs font-semibold text-agro-700">+24 este mês</p>
+                <p className="mt-1 text-xs font-semibold text-earth-700">+24 este mês</p>
               </div>
-              <div className="rounded-2xl border border-slate-100 p-5">
+              <div className="rounded-2xl border border-earth-200 bg-earth-50/40 p-5 ring-1 ring-earth-200">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
                   WhatsApp
                 </p>
@@ -482,10 +543,16 @@ function Plataforma() {
                     {[60, 90, 45, 78, 55, 95, 70].map((h, i) => (
                       <div key={i} className="flex flex-1 flex-col items-center gap-2">
                         <div
-                          className="w-full rounded-lg bg-gradient-to-t from-agro-200 to-agro-500"
+                          className={`w-full rounded-lg bg-gradient-to-t ${
+                            i === 0 ? 'from-earth-200 to-earth-500 shadow-sm' : 'from-agro-200 to-agro-500'
+                          }`}
                           style={{ height: `${h}px` }}
                         />
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider ${
+                            i === 0 ? 'text-earth-600' : 'text-slate-400'
+                          }`}
+                        >
                           {['Soja', 'Arroz', 'Milho', 'Trigo', 'Feijão', 'Insumo', 'Out.'][i]}
                         </span>
                       </div>
@@ -499,18 +566,22 @@ function Plataforma() {
 
         {/* Feature grid */}
         <div className="mt-20 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {features.map(({ icon: Icon, title, desc }) => (
+          {features.map(({ icon: Icon, title, desc, tone }) => {
+            const s = styleFor(tone)
+            return (
             <div
               key={title}
-              className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-agro-300 hover:shadow-leaf"
+              className={`group rounded-2xl border border-slate-200 bg-white p-6 transition ${s.cardHover}`}
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700 transition group-hover:bg-agro-600 group-hover:text-white">
+              <div className={`h-1 w-10 rounded-full ${s.bar}`} />
+              <div className={`mt-4 flex h-12 w-12 items-center justify-center rounded-xl transition ${s.iconWrap} ${s.iconHover}`}>
                 <Icon className="h-6 w-6" />
               </div>
               <h3 className="mt-5 text-base font-bold text-slate-900">{title}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{desc}</p>
             </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </section>
@@ -608,7 +679,7 @@ function Diferenciais() {
               <br /> feita pro agro do Sul.
             </h2>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85">
-              Conhecemos a realidade da soja, do arroz e da pecuária da região central do RS.
+              Conhecemos a realidade da soja, do arroz e da olivicultura da região central do RS.
               Construímos uma ferramenta que cabe no celular do produtor e na régua da indústria.
             </p>
 
