@@ -111,6 +111,52 @@ def get_product_stock(product_name: str) -> str:
 
 
 @tool
+def get_product_batches(product_name: str) -> str:
+    """Consulta os lotes disponíveis de um produto com validade, safra, localização e quantidade. Útil para perguntas sobre validade, prazo de vencimento, lotes disponíveis ou localização no estoque."""
+    try:
+        from datetime import date
+        today = date.today()
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    select p.name, p.sku, b.batch_number, b.harvest_year,
+                           b.expiration_date, b.quantity, p.unit, b.location
+                    from public.product_batches b
+                    join public.products p on p.id = b.product_id
+                    where p.name ilike %s
+                      and p.status = 'ativo'
+                      and b.quantity > 0
+                      and (b.expiration_date is null or b.expiration_date >= %s)
+                    order by b.expiration_date asc nulls last, b.created_at asc
+                    limit 5
+                    """,
+                    [f"%{product_name}%", today]
+                )
+                rows = cur.fetchall()
+                if not rows:
+                    return f"Nenhum lote ativo encontrado para '{product_name}'. O produto pode não ter lotes cadastrados ou todos estão vencidos."
+
+                results = []
+                for name, sku, batch_number, harvest_year, expiration_date, qty, unit, location in rows:
+                    parts = [f"- {name} (SKU: {sku or 'N/A'}) | Lote: {batch_number}"]
+                    parts.append(f"  Quantidade: {qty} {unit}")
+                    if expiration_date:
+                        parts.append(f"  Validade: {expiration_date.strftime('%d/%m/%Y')}")
+                    else:
+                        parts.append(f"  Validade: sem vencimento")
+                    if harvest_year:
+                        parts.append(f"  Safra: {harvest_year}")
+                    if location:
+                        parts.append(f"  Localização: {location}")
+                    results.append("\n".join(parts))
+                return "\n\n".join(results)
+    except Exception as e:
+        logger.error(f"Erro ao consultar lotes: {e}")
+        return "Erro interno ao acessar os lotes de produtos."
+
+
+@tool
 def search_semantic_catalog(query: str) -> str:
     """Busca produtos no catalogo usando similaridade semantica. Util para recomendacoes de sementes, utilidade ou defensivos."""
     embedder = get_embeddings_model()
@@ -205,7 +251,7 @@ async def chat(req: ChatRequest):
             else:
                 raise HTTPException(status_code=400, detail=f"Modelo '{model_choice}' não reconhecido e GROQ_API_KEY não disponível.")
 
-        tools = [get_product_stock, search_semantic_catalog]
+        tools = [get_product_stock, get_product_batches, search_semantic_catalog]
         llm_with_tools = llm.bind_tools(tools)
         
         # Build prompt messages list
@@ -242,6 +288,8 @@ async def chat(req: ChatRequest):
                 # Execute tool
                 if tool_name == "get_product_stock":
                     output = get_product_stock.invoke(tool_args)
+                elif tool_name == "get_product_batches":
+                    output = get_product_batches.invoke(tool_args)
                 elif tool_name == "search_semantic_catalog":
                     output = search_semantic_catalog.invoke(tool_args)
                 else:
