@@ -44,8 +44,11 @@ WHATSAPP_USE_AI=true
 # URL base onde o Django encontrará o serviço FastAPI de IA
 AI_SERVICE_BASE_URL=http://ai-service:8001
 
-# Chave de API da OpenAI utilizada pelo agente
+# Chave de API da OpenAI (caso opte por OpenAI)
 OPENAI_API_KEY=sua-chave-openai-aqui
+
+# Chave de API do Groq (gratuita e recomendada para o hackathon)
+GROQ_API_KEY=sua-chave-groq-aqui
 
 # Integração e monitoramento com o Langfuse (Opcional, mas altamente recomendado)
 LANGFUSE_PUBLIC_KEY=pk-lf-...

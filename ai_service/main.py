@@ -4,6 +4,7 @@ import re
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
 from langchain.agents import AgentExecutor, create_openai_tools_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
@@ -92,18 +93,25 @@ def health():
 @app.post("/api/ai/chat")
 async def chat(req: ChatRequest):
     openai_key = os.environ.get("OPENAI_API_KEY")
-    if not openai_key:
-        logger.warning("OPENAI_API_KEY não configurada no .env. Executando fallback em mock.")
+    groq_key = os.environ.get("GROQ_API_KEY")
+    
+    if not openai_key and not groq_key:
+        logger.warning("OPENAI_API_KEY e GROQ_API_KEY não configuradas no .env. Executando fallback em mock.")
         return {
             "reply": (
                 f"Olá! (IA de Testes) Recebi sua mensagem: '{req.message}'.\n"
-                "Para ativar as respostas reais com LangChain, configure sua 'OPENAI_API_KEY' no arquivo .env e reinicie os containers!"
+                "Para ativar as respostas reais com LangChain, configure sua 'GROQ_API_KEY' ou 'OPENAI_API_KEY' no arquivo .env e reinicie os containers!"
             )
         }
     
     try:
         # Inicializa o LLM com suporte a ferramentas (Tools)
-        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.3, openai_api_key=openai_key)
+        if groq_key:
+            logger.info("Inicializando ChatGroq (llama-3.1-70b-versatile)")
+            llm = ChatGroq(model="llama-3.1-70b-versatile", temperature=0.3, groq_api_key=groq_key)
+        else:
+            logger.info("Inicializando ChatOpenAI (gpt-4o-mini)")
+            llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.3, openai_api_key=openai_key)
         tools = [get_product_stock]
         
         # Define o prompt do agente
