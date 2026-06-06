@@ -402,9 +402,9 @@ function Plataforma() {
       desc: 'Produtores, cooperados e clientes em um único cadastro. Histórico completo e segmentação.',
     },
     {
-      icon: Package,
+      icon: TreeDeciduous,
       title: 'Produtos & insumos',
-      desc: 'Sementes, defensivos, fertilizantes e grãos. Lotes, validades e preços por safra.',
+      desc: 'Insumos e produtos com organização por safra, incluindo olivicultura. Lotes, validades e preços.',
     },
     {
       icon: ShoppingCart,
@@ -468,14 +468,14 @@ function Plataforma() {
                 <p className="mt-2 text-3xl font-black">R$ 482k</p>
                 <p className="mt-1 text-xs font-semibold text-agro-200">+18% vs. anterior</p>
               </div>
-              <div className="rounded-2xl border border-slate-100 p-5">
+              <div className="rounded-2xl border border-earth-200 bg-earth-50/60 p-5 ring-1 ring-earth-200">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
                   Produtores ativos
                 </p>
                 <p className="mt-2 text-3xl font-black text-slate-900">312</p>
-                <p className="mt-1 text-xs font-semibold text-agro-700">+24 este mês</p>
+                <p className="mt-1 text-xs font-semibold text-earth-700">+24 este mês</p>
               </div>
-              <div className="rounded-2xl border border-slate-100 p-5">
+              <div className="rounded-2xl border border-earth-200 bg-earth-50/40 p-5 ring-1 ring-earth-200">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
                   WhatsApp
                 </p>
@@ -493,10 +493,16 @@ function Plataforma() {
                     {[60, 90, 45, 78, 55, 95, 70].map((h, i) => (
                       <div key={i} className="flex flex-1 flex-col items-center gap-2">
                         <div
-                          className="w-full rounded-lg bg-gradient-to-t from-agro-200 to-agro-500"
+                          className={`w-full rounded-lg bg-gradient-to-t ${
+                            i === 0 ? 'from-earth-200 to-earth-500 shadow-sm' : 'from-agro-200 to-agro-500'
+                          }`}
                           style={{ height: `${h}px` }}
                         />
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider ${
+                            i === 0 ? 'text-earth-600' : 'text-slate-400'
+                          }`}
+                        >
                           {['Soja', 'Arroz', 'Milho', 'Trigo', 'Feijão', 'Insumo', 'Out.'][i]}
                         </span>
                       </div>
