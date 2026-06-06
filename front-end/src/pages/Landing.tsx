@@ -303,7 +303,8 @@ function ParaQuem() {
             </span>
             <h2 className="mt-3 text-4xl font-black leading-tight tracking-tight text-slate-900 sm:text-5xl">
               Feito pra cada elo
-              <br /> da cadeia produtiva.
+              <br /> da{' '}
+              <span className="text-earth-700">cadeia produtiva</span>.
             </h2>
           </div>
           <p className="text-base text-slate-600 md:col-span-5">
@@ -313,68 +314,77 @@ function ParaQuem() {
         </div>
 
         <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {items.map(({ icon: Icon, title, desc, bullets, highlight }) => (
-            <div
-              key={title}
-              className={
-                highlight
-                  ? 'relative rounded-3xl bg-gradient-to-br from-agro-700 via-agro-800 to-agro-900 p-7 text-white shadow-2xl shadow-agro-900/30'
-                  : 'rounded-3xl border border-slate-200 bg-white p-7 transition hover:-translate-y-1 hover:border-agro-200 hover:shadow-leaf'
-              }
-            >
-              {highlight && (
-                <span className="absolute -top-3 left-7 rounded-full bg-earth-300 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-earth-900">
-                  Mais usado
-                </span>
-              )}
+          {items.map(({ icon: Icon, title, desc, bullets, highlight }) => {
+            const accentTitle = title === 'Produtores rurais' || title === 'Indústria e beneficiamento'
+            return (
               <div
+                key={title}
                 className={
                   highlight
-                    ? 'flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white'
-                    : 'flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700'
+                    ? 'relative rounded-3xl bg-gradient-to-br from-agro-700 via-agro-800 to-agro-900 p-7 text-white shadow-2xl shadow-agro-900/30'
+                    : 'rounded-3xl border border-slate-200 bg-white p-7 transition hover:-translate-y-1 hover:border-agro-200 hover:shadow-leaf'
                 }
               >
-                <Icon className="h-6 w-6" />
-              </div>
-              <h3
-                className={
-                  highlight
-                    ? 'mt-5 text-xl font-bold text-white'
-                    : 'mt-5 text-xl font-bold text-slate-900'
-                }
-              >
-                {title}
-              </h3>
-              <p
-                className={
-                  highlight ? 'mt-2 text-sm text-agro-50/90' : 'mt-2 text-sm text-slate-600'
-                }
-              >
-                {desc}
-              </p>
-              <ul className="mt-5 space-y-2">
-                {bullets.map((b) => (
-                  <li
-                    key={b}
-                    className={
-                      highlight
-                        ? 'flex items-center gap-2 text-sm font-medium text-white'
-                        : 'flex items-center gap-2 text-sm text-slate-700'
-                    }
-                  >
-                    <CheckCircle2
+                {highlight && (
+                  <span className="absolute -top-3 left-7 rounded-full bg-earth-300 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-earth-900">
+                    Mais usado
+                  </span>
+                )}
+                <div
+                  className={
+                    highlight
+                      ? 'flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white'
+                      : 'flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700'
+                  }
+                >
+                  <Icon className="h-6 w-6" />
+                </div>
+                <h3
+                  className={
+                    highlight
+                      ? 'mt-5 text-xl font-bold text-white'
+                      : `mt-5 text-xl font-bold ${accentTitle ? 'text-earth-800' : 'text-slate-900'}`
+                  }
+                >
+                  {accentTitle ? (
+                    <span className="inline-flex items-center rounded-lg bg-earth-50 px-2 py-1 ring-1 ring-earth-200">
+                      {title}
+                    </span>
+                  ) : (
+                    title
+                  )}
+                </h3>
+                <p
+                  className={
+                    highlight ? 'mt-2 text-sm text-agro-50/90' : 'mt-2 text-sm text-slate-600'
+                  }
+                >
+                  {desc}
+                </p>
+                <ul className="mt-5 space-y-2">
+                  {bullets.map((b) => (
+                    <li
+                      key={b}
                       className={
                         highlight
-                          ? 'h-4 w-4 flex-shrink-0 text-agro-300'
-                          : 'h-4 w-4 flex-shrink-0 text-agro-600'
+                          ? 'flex items-center gap-2 text-sm font-medium text-white'
+                          : 'flex items-center gap-2 text-sm text-slate-700'
                       }
-                    />
-                    {b}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                    >
+                      <CheckCircle2
+                        className={
+                          highlight
+                            ? 'h-4 w-4 flex-shrink-0 text-agro-300'
+                            : 'h-4 w-4 flex-shrink-0 text-agro-600'
+                        }
+                      />
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
         </div>
       </div>
     </section>
