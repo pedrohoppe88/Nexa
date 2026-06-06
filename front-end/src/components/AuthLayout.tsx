@@ -9,7 +9,7 @@ type Props = {
 
 export default function AuthLayout({ title, subtitle, children }: Props) {
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-2">
+    <div className="min-h-[100dvh] lg:grid lg:grid-cols-2">
       {/* Brand panel */}
       <div className="hidden lg:flex auth-bg relative overflow-hidden p-12 text-white">
         <div className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-brand-500/30 blur-3xl" />
@@ -32,7 +32,7 @@ export default function AuthLayout({ title, subtitle, children }: Props) {
       </div>
 
       {/* Form panel */}
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12">
+      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-slate-50 px-6 py-10 lg:items-center lg:py-12">
         <div className="w-full max-w-md">
           <div className="mb-8 lg:hidden">
             <Logo />
