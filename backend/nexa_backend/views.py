@@ -3769,3 +3769,36 @@ def swagger_ui_view(request: HttpRequest) -> HttpResponse:
 
 def favicon_view(_: HttpRequest) -> HttpResponse:
     return HttpResponse(status=204)
+
+
+@csrf_exempt
+def ai_proxy_view(request: HttpRequest, path: str = "") -> HttpResponse:
+    import os
+    ai_base = os.environ.get("AI_SERVICE_URL", "http://ai-service:8001")
+    target_url = f"{ai_base}/api/ai/{path}"
+    qs = request.META.get("QUERY_STRING", "")
+    if qs:
+        target_url += f"?{qs}"
+
+    headers: dict[str, str] = {}
+    if request.content_type:
+        headers["Content-Type"] = request.content_type
+    if "HTTP_AUTHORIZATION" in request.META:
+        headers["Authorization"] = request.META["HTTP_AUTHORIZATION"]
+
+    try:
+        req = Request(target_url, data=request.body or None, headers=headers, method=request.method)
+        with urlopen(req, timeout=30) as resp:
+            return HttpResponse(
+                resp.read(),
+                status=resp.status,
+                content_type=resp.headers.get("Content-Type", "application/json"),
+            )
+    except HTTPError as e:
+        return HttpResponse(
+            e.read(),
+            status=e.code,
+            content_type=e.headers.get("Content-Type", "application/json"),
+        )
+    except URLError:
+        return JsonResponse({"error": "ai_service_unavailable"}, status=503)

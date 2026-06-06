@@ -42,6 +42,7 @@ from nexa_backend.views import (
     whatsapp_qr_view,
     whatsapp_send_view,
     whatsapp_status_view,
+    ai_proxy_view,
 )
 
 
@@ -135,6 +136,9 @@ urlpatterns = [
     path("api/whatsapp/send", whatsapp_send_view),
     path("api/whatsapp/status", whatsapp_status_view),
     path("api/whatsapp/qr", whatsapp_qr_view),
+    # AI Service proxy
+    path("api/ai/<path:path>", ai_proxy_view),
+    path("api/ai", ai_proxy_view),
     # Swagger/OpenAPI
     _path("api/docs/", swagger_ui),
     _path("api/schema/openapi.json", openapi_json),
