@@ -1,7 +1,7 @@
-# Documentação — Backend Nexa Solution
+# Documentação — Nexa Solution
 
-> Documentação técnica do backend da plataforma **Nexa Solution**.
-> **Fonte da verdade**: o código em `backend/`. Esta doc reflete a implementação atual; se algo divergir, abra uma issue.
+> Documentação técnica da plataforma **Nexa Solution** (APIs + front-end).
+> **Fonte da verdade**: o código em `services/` (APIs), `gateway/` (proxy) e `front-end/` (SPA). Esta doc reflete a implementação atual; se algo divergir, abra uma issue.
 
 ---
 
@@ -55,12 +55,11 @@ A API expõe **OpenAPI 3.0.3** e **Swagger UI** servidos pelo próprio Django:
 
 ```
 Nexa-Solution/
-├── backend/                  # API Django
-│   ├── nexa_backend/         # módulo Django
-│   ├── sql/                  # bootstrap de schema/funções (idempotente)
-│   ├── manage.py
-│   ├── requirements.txt
-│   └── Dockerfile
+├── gateway/                  # API gateway (Nginx) — roteia /api/* para os serviços
+│   └── nginx.conf
+├── services/                 # microserviços Django
+│   ├── core/                 # auth, privacy, clients, sales, dashboard, whatsapp proxy, docs
+│   └── products/             # products (CRUD)
 ├── front-end/                # SPA React + Vite + Tailwind
 │   └── Dockerfile
 ├── whatsapp/                 # microserviço Node (Baileys)
@@ -69,7 +68,7 @@ Nexa-Solution/
 │   ├── package.json
 │   └── Dockerfile
 ├── DOCS/                     # esta documentação
-├── docker-compose.yml        # db + backend + front-end + whatsapp
+├── docker-compose.yml        # db + gateway + services + front-end + whatsapp
 ├── .env                      # variáveis (não commitado)
 └── .env.example              # template
 ```
@@ -88,3 +87,5 @@ Nexa-Solution/
 | 2026-05-28 | 3.4.0  | Documenta sistema de páginas de erro no front: rota `/status/:code`, `ErrorBoundary`, ilustração `CatErrorArt`, roteamento automático das páginas para `/status/<code>` em 403/503/5xx |
 | 2026-05-28 | 3.4.1  | Documenta retry inteligente no `Status` (health-check real + `state.from` para voltar à origem) e que `403` em rotas autenticadas agora dispara logout em vez de `/status/403` |
 | 2026-05-28 | 3.5.0  | Documenta módulo Produtos: `GET/POST /api/products`, `GET/PUT/DELETE /api/products/:id`, tabela `public.products`, SKU/barcode únicos por conta, página `/produtos` |
+| 2026-06-06 | 3.6.0  | Arquitetura: adiciona gateway Nginx e separa APIs em microserviços (`services/core` e `services/products`) mantendo o mesmo contrato `/api/*` |
+| 2026-06-06 | 3.6.1  | UI: tema padrão migra para verde (paleta `agro`) e ajustes visuais no fluxo de autenticação (login/registro) |

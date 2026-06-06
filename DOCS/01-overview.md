@@ -12,7 +12,8 @@
 | Cripto simétrica    | AES-256 via `pgp_sym_encrypt`/`pgp_sym_decrypt` (pgcrypto)|
 | Tokens              | JWT HS256 (próprio, em `nexa_backend/views.py`)           |
 | Sessão              | Refresh token opaco (`secrets.token_urlsafe(48)`) em cookie httpOnly |
-| Container           | Dockerfiles + docker-compose (db, backend, front-end, whatsapp) |
+| Gateway             | Nginx (roteia `/api/*` para os microserviços)             |
+| Container           | Dockerfiles + docker-compose (db, gateway, services, front-end, whatsapp) |
 | WhatsApp            | Microserviço Node.js 20 + `@whiskeysockets/baileys` 6.7 + Express + Pino |
 | Integração WA       | HMAC-SHA256 (`X-Nexa-Signature`) com `WHATSAPP_SHARED_SECRET` |
 
@@ -40,6 +41,46 @@
 ## Estrutura do projeto
 
 ```
+gateway/                            # API gateway (Nginx)
+└── nginx.conf                      # roteamento /api/* → core-service/product-service
+
+services/                           # microserviços Django (Python 3.12)
+├── core/                           # Auth, Privacy, Clients, Sales, Dashboard, WhatsApp proxy, Docs
+│   ├── manage.py
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   ├── sql/
+│   │   ├── 00_extensions.sql
+│   │   ├── 10_accounts.sql
+│   │   ├── 20_accounts_functions.sql
+│   │   ├── 30_clients.sql
+│   │   └── 40_products.sql
+│   └── nexa_backend/
+│       ├── settings.py
+│       ├── urls.py
+│       ├── views.py
+│       ├── openapi.py
+│       ├── middleware.py
+│       ├── db_accounts.py
+│       ├── db_clients.py
+│       ├── db_products.py
+│       ├── db_bootstrap.py
+│       ├── env.py
+│       └── asgi.py / wsgi.py
+└── products/                        # Products (CRUD)
+    └── backend/
+        ├── manage.py
+        ├── requirements.txt
+        ├── Dockerfile
+        ├── sql/                     # mesmo bootstrap idempotente
+        └── nexa_backend/
+            ├── settings.py
+            ├── urls.py
+            ├── views.py
+            ├── middleware.py
+            ├── db_products.py
+            └── ...
+
 whatsapp/                           # microserviço Node 20 (Baileys)
 ├── index.js                        # Express + Baileys + Pino
 ├── auth_state/                     # SECRETO — credenciais da sessão WA (não commitado)
@@ -47,29 +88,8 @@ whatsapp/                           # microserviço Node 20 (Baileys)
 ├── Dockerfile
 └── .env / .env.example
 
-backend/
-├── manage.py                       # entrypoint; carrega .env e roda bootstrap em runserver
-├── requirements.txt                # Django + psycopg
-├── Dockerfile                      # python:3.12-slim, runserver 0.0.0.0:8000
-├── sql/
-│   ├── 00_extensions.sql           # pgcrypto, citext
-│   ├── 10_accounts.sql             # accounts, refresh_tokens, login_throttles
-│   ├── 20_accounts_functions.sql   # funções SQL (create_account, authenticate, cripto)
-│   ├── 30_clients.sql              # clients, client_purchases + índices/constraints
-│   └── 40_products.sql             # products + índices únicos parciais (sku, barcode)
-└── nexa_backend/
-    ├── settings.py                 # config Django + auth/security tunables
-    ├── urls.py                     # rotas (auth, privacy, clients, purchases, sales, dashboard, docs, health)
-    ├── views.py                    # handlers HTTP, JWT, validação, sales_view, dashboard_summary_view, openapi_schema_view, swagger_ui_view
-    ├── openapi.py                  # spec OpenAPI alternativa + Swagger UI minimalista (montado em /api/docs/ e /api/schema/openapi.json)
-    ├── middleware.py               # CSP, CORS, error handler, log masking
-    ├── db_accounts.py              # camada de dados de auth
-    ├── db_clients.py               # camada de dados de clients (CRUD + purchases)
-    ├── db_products.py              # camada de dados de products (CRUD)
-    ├── db_bootstrap.py             # idempotente: aplica SQLs na subida
-    ├── env.py                      # loader minimalista de .env
-    ├── asgi.py / wsgi.py
-    └── __init__.py
+backend/                            # legado (API Django monolítica)
+└── ...
 ```
 
 ## Bootstrap do banco
@@ -137,22 +157,43 @@ Detalhes em [11-clients.md](./11-clients.md).
 │ rotas: /dashboard /clientes      │
 │        /vendas /whatsapp         │
 └────────────────┬─────────────────┘
-                 │ HTTPS/JSON  (cookie nexa_refresh em /api/auth)
+                 │ HTTP/JSON  (cookie nexa_refresh em /api/auth)
                  ▼
+┌──────────────────────────────────┐
+│ Gateway (Nginx)                  │
+│ container: nexa-gateway:80       │
+│ expõe: http://localhost:8000     │
+│ roteia /api/*                    │
+└───────────────┬──────────────────┘
+                │
+     ┌──────────┴──────────┐
+     ▼                     ▼
 ┌──────────────────────────────────┐         ┌──────────────────────────────────┐
-│ Django (nexa_backend)            │  HMAC   │ Baileys (microserviço Node)      │
-│ container: nexa-backend:8000     │◄───────►│ container: nexa-whatsapp:3001    │
-│ Middlewares + JWT HS256          │  ↑↓     │ Express + @whiskeysockets/baileys│
-│ db_accounts / db_clients         │ X-Nexa- │ Volume: nexa_whatsapp_auth →     │
-│ + /api/whatsapp/{inbound,send,   │ Signa-  │   /app/auth_state (SECRETO)      │
-│   status,qr}                     │ ture    │ Endpoints: /health /qr /send     │
-└────────────────┬─────────────────┘         └────────────────┬─────────────────┘
+│ Core Service (Django)            │  HMAC   │ Baileys (microserviço Node)      │
+│ container: nexa-core-service     │◄───────►│ container: nexa-whatsapp:3001    │
+│ auth/clients/sales/dashboard     │  ↑↓     │ Express + @whiskeysockets/baileys│
+│ docs (/api/schema, /api/docs)    │ X-Nexa- │ Volume: nexa_whatsapp_auth →     │
+│ whatsapp proxy (/api/whatsapp)   │ Signa-  │   /app/auth_state (SECRETO)      │
+└────────────────┬─────────────────┘ ture    └────────────────┬─────────────────┘
                  │                                            │
-                 ▼                                            ▼
-┌──────────────────────────────────┐         ┌──────────────────────────────────┐
-│ PostgreSQL 16                    │         │   API Oficial do WhatsApp        │
-│ container: nexa-postgres         │         │   (servidores da Meta)           │
-│ accounts, refresh_tokens,        │         └──────────────────────────────────┘
+                 │                                            ▼
+                 │                                  ┌───────────────────────────┐
+                 │                                  │ API Oficial do WhatsApp   │
+                 │                                  │ (servidores da Meta)      │
+                 │                                  └───────────────────────────┘
+                 │
+                 ▼
+┌──────────────────────────────────┐
+│ Product Service (Django)         │
+│ container: nexa-product-service  │
+│ /api/products/*                  │
+└────────────────┬─────────────────┘
+                 │
+                 ▼
+┌──────────────────────────────────┐
+│ PostgreSQL 16                    │
+│ container: nexa-postgres         │
+│ accounts, refresh_tokens,        │
 │ login_throttles,                 │
 │ clients, client_purchases        │
 │ pgcrypto: bcrypt, AES-256        │

@@ -17,10 +17,10 @@ cd Nexa-Solution
 cp .env.example .env                 # ajustar se quiser
 
 docker compose up -d
-docker compose logs -f backend       # acompanhar o bootstrap (ensure_schema)
+docker compose logs -f core-service  # acompanhar o bootstrap (ensure_schema)
 ```
 
-- API: `http://localhost:8000`
+- API (via gateway): `http://localhost:8000`
 - Front: `http://localhost:5173`
 - Postgres: `localhost:65091` (no host) / `db:5432` (na rede do compose)
 
@@ -30,13 +30,13 @@ Comandos úteis:
 docker compose up -d                       # subir tudo
 docker compose down                        # parar
 docker compose down -v                     # apagar volume do DB também
-docker compose restart backend             # reiniciar só a API
-docker compose exec backend bash           # shell no container backend
+docker compose restart core-service         # reiniciar só a API (core)
+docker compose exec core-service bash       # shell no container core
 docker compose exec db psql -U nexa        # psql no DB
 docker compose logs -f front-end           # logs do Vite
 ```
 
-> **Hot reload está ativo**: alterações em `backend/` e `front-end/` recarregam automaticamente (volumes montados + `runserver` + `vite dev`). O microserviço `whatsapp` **não** tem hot reload (Node sem nodemon); `docker compose restart whatsapp` após editar.
+> **Hot reload está ativo**: alterações em `services/` e `front-end/` recarregam automaticamente (volumes montados + `runserver` + `vite dev`). O microserviço `whatsapp` **não** tem hot reload (Node sem nodemon); `docker compose restart whatsapp` após editar.
 
 ### Pareando o WhatsApp (primeira execução)
 
@@ -64,6 +64,8 @@ O `auth_state/` persiste no volume `nexa_whatsapp_auth` — não precisa parear 
 ---
 
 ## Caminho B — Nativo (sem container, exceto DB)
+
+> O modo nativo é útil para testar rápido, mas a arquitetura atual usa **gateway + microserviços**. Para desenvolvimento completo e com roteamento `/api/*` unificado (incluindo `/api/products`), use o Caminho A (Docker compose).
 
 ```bash
 # 1. Subir só o Postgres
@@ -95,28 +97,12 @@ npm run dev
 ## Estrutura do código
 
 ```
-backend/
-├── manage.py
-├── requirements.txt
-├── Dockerfile
-├── sql/                          # schema + funções (idempotentes)
-│   ├── 00_extensions.sql
-│   ├── 10_accounts.sql
-│   ├── 20_accounts_functions.sql
-│   ├── 30_clients.sql
-│   └── 40_products.sql
-└── nexa_backend/
-    ├── settings.py
-    ├── urls.py                   # 12 rotas: auth, privacy, clients, purchases, health
-    ├── views.py                  # JWT + validação + handlers (auth, privacy, clients, purchases)
-    ├── middleware.py             # CSP, CORS, error handler (incl. 503), log masking
-    ├── db_accounts.py            # cursor + funções SQL (auth)
-    ├── db_clients.py             # cursor + agregações (clients, purchases)
-    ├── db_products.py            # cursor + CRUD (products)
-    ├── db_bootstrap.py           # aplica os SQLs no boot
-    ├── env.py                    # loader minimalista de .env
-    ├── asgi.py / wsgi.py
-    └── __init__.py
+gateway/
+└── nginx.conf                    # roteamento /api/* → serviços
+
+services/
+├── core/                         # auth, clients, sales, dashboard, whatsapp proxy, docs
+└── products/                     # products (CRUD)
 
 front-end/
 ├── Dockerfile
@@ -124,7 +110,7 @@ front-end/
 ├── vite.config.ts                # proxy /api → 127.0.0.1:8000
 └── src/
     ├── App.tsx                   # rotas + health-check do backend + ErrorBoundary global
-    ├── index.css                 # tokens Tailwind, .auth-bg, .error-bg
+    ├── index.css                 # tokens Tailwind, .auth-bg, .error-bg, componentes (.btn-primary/.input)
     ├── context/AuthContext.tsx   # ApiRequestError + retry exponencial
     ├── components/
     │   ├── CatErrorArt.tsx       # ilustração do gato + número grande de fundo
