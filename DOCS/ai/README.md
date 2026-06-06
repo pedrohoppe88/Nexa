@@ -16,6 +16,7 @@ Explore os tópicos detalhados clicando nos links abaixo:
 4. **[Integração com pgvector](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/database-pgvector.md)**: Ativação da extensão de busca vetorial no PostgreSQL, sugestão de schema de banco de dados e exemplos de busca de similaridade semântica (RAG).
 5. **[Referência dos Endpoints da API](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/api-endpoints.md)**: Documentação das rotas HTTP do FastAPI, payloads em formato JSON e comandos cURL para testes rápidos no terminal.
 6. **[Integração da IA no Front-End](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/frontend-integration.md)**: Requisitos da interface, regra de negócio do seletor de modelos com Modal de confirmação e componente React de exemplo.
+7. **[Guia do Claude Code CLI](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/claude-code-setup.md)**: Instalação, autenticação utilizando a conta Claude Pro no terminal e lista de comandos.
 
 ---
 
