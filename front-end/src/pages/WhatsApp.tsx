@@ -28,7 +28,7 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
-  { label: 'Financeiro', icon: Wallet, key: 'financeiro' },
+  { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]

@@ -5,6 +5,9 @@ from django.db import connection
 
 def ensure_schema() -> bool:
     with connection.cursor() as cursor:
+        cursor.execute("select exists(select 1 from pg_type where typname = 'vector')")
+        has_vector = bool(cursor.fetchone()[0])
+
         cursor.execute(
             """
             select
@@ -35,8 +38,12 @@ def ensure_schema() -> bool:
                 sql_dir / "30_clients.sql",
                 sql_dir / "40_products.sql",
                 sql_dir / "50_embeddings.sql",
+                sql_dir / "50_inventory.sql",
+                sql_dir / "60_finance.sql",
             ]
             for sql_path in sql_files:
+                if sql_path.name == "50_embeddings.sql" and not has_vector:
+                    continue
                 cursor.execute(sql_path.read_text(encoding="utf-8"))
             return False
 
@@ -48,7 +55,11 @@ def ensure_schema() -> bool:
             sql_dir / "30_clients.sql",
             sql_dir / "40_products.sql",
             sql_dir / "50_embeddings.sql",
+            sql_dir / "50_inventory.sql",
+            sql_dir / "60_finance.sql",
         ]
         for sql_path in sql_files:
+            if sql_path.name == "50_embeddings.sql" and not has_vector:
+                continue
             cursor.execute(sql_path.read_text(encoding="utf-8"))
         return True

@@ -50,6 +50,33 @@ from nexa_backend.db_products import (
     list_products,
     update_product,
 )
+from nexa_backend.db_inventory import (
+    register_movement,
+    get_batches_fefo,
+    get_movements,
+    get_stock_summary,
+    create_loss_reason,
+    list_loss_reasons,
+    delete_loss_reason,
+)
+from nexa_backend.db_finance import (
+    create_finance_category,
+    create_finance_transaction,
+    create_payable,
+    create_payment_method,
+    delete_finance_category,
+    delete_finance_transaction,
+    finance_summary,
+    list_finance_categories,
+    list_finance_transactions,
+    list_payment_methods,
+    list_payables,
+    list_receivables,
+    pay_payable,
+    pay_receivable,
+    set_payment_method_active,
+    update_finance_transaction,
+)
 
 logger = logging.getLogger("nexa.security")
 
@@ -1303,21 +1330,56 @@ def client_purchases_view(request: HttpRequest, client_id: int) -> JsonResponse:
         data = _json_body(request)
         purchased_at = str(data.get("purchasedAt") or "").strip()
         amount_cents = data.get("amountCents")
+        status = str(data.get("status") or "pago").strip().lower()
+        payment_method_id = data.get("paymentMethodId")
+        installments_count = data.get("installmentsCount")
+        items = data.get("items")
         notes = str(data.get("notes") or "").strip()
         if purchased_at and (len(purchased_at) > 40 or "\x00" in purchased_at or _has_control_chars(purchased_at)):
             return JsonResponse({"error": "invalid_payload"}, status=400)
         if not isinstance(amount_cents, int) or amount_cents < 0 or amount_cents > 10_000_000_000:
             return JsonResponse({"error": "invalid_payload"}, status=400)
+        if status not in ("pendente", "pago", "cancelado"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if payment_method_id is not None:
+            if not isinstance(payment_method_id, int) or payment_method_id <= 0:
+                return JsonResponse({"error": "invalid_payload"}, status=400)
+        if installments_count is None:
+            installments_count = 1
+        if not isinstance(installments_count, int) or installments_count < 1 or installments_count > 60:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if items is None:
+            items = []
+        if not isinstance(items, list) or len(items) > 100:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        for it in items:
+            if not isinstance(it, dict):
+                return JsonResponse({"error": "invalid_payload"}, status=400)
+            product_id = it.get("productId")
+            quantity = it.get("quantity")
+            if not isinstance(product_id, int) or product_id <= 0:
+                return JsonResponse({"error": "invalid_payload"}, status=400)
+            if not isinstance(quantity, (int, float)) or isinstance(quantity, bool):
+                return JsonResponse({"error": "invalid_payload"}, status=400)
+            if quantity <= 0 or quantity > 999999999.999:
+                return JsonResponse({"error": "invalid_payload"}, status=400)
         if notes and (len(notes) > 500 or "\x00" in notes or _has_control_chars(notes)):
             return JsonResponse({"error": "invalid_payload"}, status=400)
 
-        purchase = add_client_purchase(
-            account_id=int(account_id),
-            client_id=int(client_id),
-            purchased_at=purchased_at or None,
-            amount_cents=int(amount_cents),
-            notes=notes or None,
-        )
+        try:
+            purchase = add_client_purchase(
+                account_id=int(account_id),
+                client_id=int(client_id),
+                purchased_at=purchased_at or None,
+                amount_cents=int(amount_cents),
+                status=status,
+                payment_method_id=int(payment_method_id) if payment_method_id is not None else None,
+                installments_count=int(installments_count),
+                items=items,
+                notes=notes or None,
+            )
+        except ValueError:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
         response = JsonResponse({"purchase": purchase}, status=201)
         _no_store(response)
         return response
@@ -1750,6 +1812,624 @@ def product_detail_view(request: HttpRequest, product_id: int) -> JsonResponse:
         return response
 
     return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+def _is_valid_finance_category_name(value: str) -> bool:
+    raw = str(value or "").strip()
+    if not raw:
+        return False
+    if len(raw) > 80:
+        return False
+    if "\x00" in raw or _has_control_chars(raw):
+        return False
+    return True
+
+
+def _is_valid_finance_description(value: str) -> bool:
+    raw = str(value or "").strip()
+    if not raw:
+        return True
+    if len(raw) > 240:
+        return False
+    if "\x00" in raw or _has_control_chars(raw):
+        return False
+    return True
+
+
+@csrf_exempt
+def finance_categories_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "GET":
+        kind = str(request.GET.get("kind") or "").strip().lower()
+        kind_filter = kind if kind in ("receita", "despesa") else None
+        categories = list_finance_categories(account_id=int(account_id), kind=kind_filter)
+        response = JsonResponse({"categories": categories})
+        _no_store(response)
+        return response
+
+    if request.method == "POST":
+        data = _json_body(request)
+        name = str(data.get("name") or "").strip()
+        kind = str(data.get("kind") or "ambos").strip().lower()
+
+        if not _is_valid_finance_category_name(name):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if kind not in ("receita", "despesa", "ambos"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            category = create_finance_category(account_id=int(account_id), name=name, kind=kind)
+        except ValueError as exc:
+            code = str(exc)
+            if code == "category_exists":
+                return JsonResponse({"error": "category_exists"}, status=409)
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        response = JsonResponse({"category": category}, status=201)
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def finance_category_detail_view(request: HttpRequest, category_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "DELETE":
+        ok = delete_finance_category(account_id=int(account_id), category_id=int(category_id))
+        if not ok:
+            return JsonResponse({"error": "not_found"}, status=404)
+        response = JsonResponse({"ok": True})
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+def _parse_int_or_none(raw: object) -> int | None:
+    try:
+        value = int(raw)
+    except Exception:
+        return None
+    return value
+
+
+@csrf_exempt
+def finance_transactions_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "GET":
+        date_from = str(request.GET.get("from") or "").strip()
+        date_to = str(request.GET.get("to") or "").strip()
+        t_type = str(request.GET.get("type") or "").strip().lower()
+        status = str(request.GET.get("status") or "").strip().lower()
+        category_id = _parse_int_or_none(request.GET.get("categoryId"))
+
+        if date_from and not _valid_iso_date(date_from):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if date_to and not _valid_iso_date(date_to):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        transactions = list_finance_transactions(
+            account_id=int(account_id),
+            date_from=date_from or None,
+            date_to=date_to or None,
+            t_type=t_type if t_type in ("receita", "despesa") else None,
+            category_id=category_id,
+            status=status if status in ("pendente", "pago", "cancelado") else None,
+        )
+        response = JsonResponse({"transactions": transactions})
+        _no_store(response)
+        return response
+
+    if request.method == "POST":
+        data = _json_body(request)
+        t_type = str(data.get("type") or "").strip().lower()
+        status = str(data.get("status") or "pago").strip().lower()
+        amount_cents = _parse_int_or_none(data.get("amountCents"))
+        occurred_on = str(data.get("occurredOn") or "").strip()
+        description = str(data.get("description") or "").strip()
+        category_id = _parse_int_or_none(data.get("categoryId"))
+        payment_method_id = _parse_int_or_none(data.get("paymentMethodId"))
+        reconciled = bool(data.get("reconciled")) if isinstance(data.get("reconciled"), bool) else False
+
+        if t_type not in ("receita", "despesa"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if status not in ("pendente", "pago", "cancelado"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if amount_cents is None:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if payment_method_id is not None and payment_method_id <= 0:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if occurred_on and not _valid_iso_date(occurred_on):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if not _is_valid_finance_description(description):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            transaction = create_finance_transaction(
+                account_id=int(account_id),
+                t_type=t_type,
+                amount_cents=int(amount_cents),
+                occurred_on=occurred_on or None,
+                status=status,
+                description=description or None,
+                category_id=category_id,
+                payment_method_id=payment_method_id,
+                reconciled=reconciled,
+            )
+        except ValueError:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        response = JsonResponse({"transaction": transaction}, status=201)
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def finance_transaction_detail_view(request: HttpRequest, transaction_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "PUT":
+        data = _json_body(request)
+        t_type = str(data.get("type") or "").strip().lower()
+        status = str(data.get("status") or "pago").strip().lower()
+        amount_cents = _parse_int_or_none(data.get("amountCents"))
+        occurred_on = str(data.get("occurredOn") or "").strip()
+        description = str(data.get("description") or "").strip()
+        category_id = _parse_int_or_none(data.get("categoryId"))
+        payment_method_id = _parse_int_or_none(data.get("paymentMethodId"))
+        reconciled = bool(data.get("reconciled")) if isinstance(data.get("reconciled"), bool) else False
+
+        if t_type not in ("receita", "despesa"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if status not in ("pendente", "pago", "cancelado"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if amount_cents is None:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if not occurred_on or not _valid_iso_date(occurred_on):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if payment_method_id is not None and payment_method_id <= 0:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if not _is_valid_finance_description(description):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            updated = update_finance_transaction(
+                account_id=int(account_id),
+                transaction_id=int(transaction_id),
+                t_type=t_type,
+                amount_cents=int(amount_cents),
+                occurred_on=occurred_on,
+                status=status,
+                description=description or None,
+                category_id=category_id,
+                payment_method_id=payment_method_id,
+                reconciled=reconciled,
+            )
+        except ValueError:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        if updated is None:
+            return JsonResponse({"error": "not_found"}, status=404)
+
+        response = JsonResponse({"transaction": updated})
+        _no_store(response)
+        return response
+
+    if request.method == "DELETE":
+        ok = delete_finance_transaction(account_id=int(account_id), transaction_id=int(transaction_id))
+        if not ok:
+            return JsonResponse({"error": "not_found"}, status=404)
+        response = JsonResponse({"ok": True})
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+def finance_summary_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    date_from = str(request.GET.get("from") or "").strip()
+    date_to = str(request.GET.get("to") or "").strip()
+    if date_from and not _valid_iso_date(date_from):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+    if date_to and not _valid_iso_date(date_to):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+
+    summary = finance_summary(
+        account_id=int(account_id),
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
+    response = JsonResponse({"summary": summary})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def finance_payment_methods_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "GET":
+        only_active = str(request.GET.get("onlyActive") or "true").strip().lower() != "false"
+        methods = list_payment_methods(account_id=int(account_id), only_active=only_active)
+        response = JsonResponse({"paymentMethods": methods})
+        _no_store(response)
+        return response
+
+    if request.method == "POST":
+        data = _json_body(request)
+        name = str(data.get("name") or "").strip()
+        kind = str(data.get("kind") or "outro").strip().lower()
+        if not name or len(name) > 60 or "\x00" in name or _has_control_chars(name):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        try:
+            method = create_payment_method(account_id=int(account_id), name=name, kind=kind)
+        except ValueError as exc:
+            code = str(exc)
+            if code == "payment_method_exists":
+                return JsonResponse({"error": "payment_method_exists"}, status=409)
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        response = JsonResponse({"paymentMethod": method}, status=201)
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def finance_payment_method_detail_view(request: HttpRequest, method_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "PUT":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    data = _json_body(request)
+    is_active = data.get("isActive")
+    if not isinstance(is_active, bool):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+
+    updated = set_payment_method_active(
+        account_id=int(account_id), method_id=int(method_id), is_active=bool(is_active)
+    )
+    if updated is None:
+        return JsonResponse({"error": "not_found"}, status=404)
+    response = JsonResponse({"paymentMethod": updated})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def finance_receivables_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    due_from = str(request.GET.get("from") or "").strip()
+    due_to = str(request.GET.get("to") or "").strip()
+    status = str(request.GET.get("status") or "").strip().lower()
+    overdue_only = str(request.GET.get("overdueOnly") or "").strip().lower() in ("1", "true", "yes", "y", "on")
+
+    if due_from and not _valid_iso_date(due_from):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+    if due_to and not _valid_iso_date(due_to):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+
+    rows = list_receivables(
+        account_id=int(account_id),
+        due_from=due_from or None,
+        due_to=due_to or None,
+        status=status if status in ("aberto", "pago", "cancelado") else None,
+        overdue_only=bool(overdue_only),
+    )
+    response = JsonResponse({"receivables": rows})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def finance_receivable_pay_view(request: HttpRequest, receivable_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "POST":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    data = _json_body(request)
+    paid_on = str(data.get("paidOn") or "").strip()
+    payment_method_id = _parse_int_or_none(data.get("paymentMethodId"))
+    if paid_on and not _valid_iso_date(paid_on):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+    if payment_method_id is not None and payment_method_id <= 0:
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+
+    updated = pay_receivable(
+        account_id=int(account_id),
+        receivable_id=int(receivable_id),
+        paid_on=paid_on or None,
+        payment_method_id=payment_method_id,
+    )
+    if updated is None:
+        return JsonResponse({"error": "not_found"}, status=404)
+    response = JsonResponse({"receivable": updated})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def finance_payables_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "GET":
+        due_from = str(request.GET.get("from") or "").strip()
+        due_to = str(request.GET.get("to") or "").strip()
+        status = str(request.GET.get("status") or "").strip().lower()
+        if due_from and not _valid_iso_date(due_from):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if due_to and not _valid_iso_date(due_to):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        rows = list_payables(
+            account_id=int(account_id),
+            due_from=due_from or None,
+            due_to=due_to or None,
+            status=status if status in ("aberto", "pago", "cancelado") else None,
+        )
+        response = JsonResponse({"payables": rows})
+        _no_store(response)
+        return response
+
+    if request.method == "POST":
+        data = _json_body(request)
+        amount_cents = _parse_int_or_none(data.get("amountCents"))
+        due_on = str(data.get("dueOn") or "").strip()
+        status = str(data.get("status") or "aberto").strip().lower()
+        description = str(data.get("description") or "").strip()
+        category_id = _parse_int_or_none(data.get("categoryId"))
+        payment_method_id = _parse_int_or_none(data.get("paymentMethodId"))
+        if amount_cents is None or amount_cents <= 0:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if due_on and not _valid_iso_date(due_on):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if status not in ("aberto", "pago", "cancelado"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if description and not _is_valid_finance_description(description):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if category_id is not None and category_id <= 0:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if payment_method_id is not None and payment_method_id <= 0:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            payable = create_payable(
+                account_id=int(account_id),
+                amount_cents=int(amount_cents),
+                due_on=due_on or None,
+                status=status,
+                description=description or None,
+                category_id=category_id,
+                payment_method_id=payment_method_id,
+            )
+        except ValueError:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        response = JsonResponse({"payable": payable}, status=201)
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def finance_payable_pay_view(request: HttpRequest, payable_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "POST":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    data = _json_body(request)
+    paid_on = str(data.get("paidOn") or "").strip()
+    payment_method_id = _parse_int_or_none(data.get("paymentMethodId"))
+    if paid_on and not _valid_iso_date(paid_on):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+    if payment_method_id is not None and payment_method_id <= 0:
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+
+    updated = pay_payable(
+        account_id=int(account_id),
+        payable_id=int(payable_id),
+        paid_on=paid_on or None,
+        payment_method_id=payment_method_id,
+    )
+    if updated is None:
+        return JsonResponse({"error": "not_found"}, status=404)
+    response = JsonResponse({"payable": updated})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def inventory_movements_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "POST":
+        data = _json_body(request)
+
+        type_mapping = {
+            "entry": "entrada",
+            "exit": "saida_venda",
+            "entrada": "entrada",
+            "saida_venda": "saida_venda",
+            "ajuste_manual": "ajuste_manual",
+            "perda": "perda",
+            "devolucao": "devolucao",
+        }
+
+        movement_type = type_mapping.get(str(data.get("type") or ""))
+        if not movement_type:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        product_id = data.get("productId")
+        if not isinstance(product_id, int) or product_id <= 0:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        quantity = data.get("quantity")
+        if quantity is None:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            qty = Decimal(str(quantity))
+        except (InvalidOperation, ValueError):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        batch_id = data.get("batchId")
+        reason = str(data.get("reason") or "").strip() or None
+
+        try:
+            register_movement(
+                account_id=int(account_id),
+                product_id=int(product_id),
+                type=movement_type,
+                quantity=qty,
+                batch_id=int(batch_id) if batch_id is not None else None,
+                reason=reason,
+                user_id=int(account_id),
+            )
+        except Exception:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        return JsonResponse({"ok": True}, status=201)
+
+    if request.method == "GET":
+        movement_type = str(request.GET.get("type") or "").strip() or None
+        product_id_raw = request.GET.get("productId")
+        product_id = None
+        if product_id_raw:
+            try:
+                product_id = int(product_id_raw)
+            except ValueError:
+                return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        movements = get_movements(int(account_id), movement_type, product_id)
+        response = JsonResponse({"movements": movements})
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def inventory_stock_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    include_inactive = str(request.GET.get("includeInactive") or "true").strip().lower() == "true"
+    stock = get_stock_summary(int(account_id), include_inactive)
+    response = JsonResponse({"stock": stock})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def loss_reasons_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method == "POST":
+        data = _json_body(request)
+        name = str(data.get("name") or "").strip()
+        description = str(data.get("description") or "").strip() or None
+
+        if not name or len(name) > 100 or "\x00" in name or _has_control_chars(name):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            reason = create_loss_reason(int(account_id), name, description)
+        except Exception:
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        response = JsonResponse({"reason": reason}, status=201)
+        _no_store(response)
+        return response
+
+    if request.method == "GET":
+        only_active = str(request.GET.get("onlyActive") or "true").strip().lower() == "true"
+        reasons = list_loss_reasons(int(account_id), only_active)
+        response = JsonResponse({"reasons": reasons})
+        _no_store(response)
+        return response
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def loss_reason_detail_view(request: HttpRequest, reason_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "DELETE":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    ok = delete_loss_reason(int(account_id), int(reason_id))
+    if not ok:
+        return JsonResponse({"error": "not_found"}, status=404)
+    response = JsonResponse({"ok": True})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def product_batches_view(request: HttpRequest, product_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    batches = get_batches_fefo(int(account_id), int(product_id))
+    response = JsonResponse({"batches": batches})
+    _no_store(response)
+    return response
 
 
 def openapi_schema_view(_: HttpRequest) -> JsonResponse:

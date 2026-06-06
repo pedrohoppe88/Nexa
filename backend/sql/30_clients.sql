@@ -58,10 +58,27 @@ CREATE TABLE IF NOT EXISTS public.client_purchases (
   client_id bigint NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
   purchased_at timestamptz NOT NULL DEFAULT now(),
   amount_cents bigint NOT NULL,
+  status text NOT NULL DEFAULT 'pago',
+  payment_method_id bigint,
+  installments_count integer NOT NULL DEFAULT 1,
+  items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  estimated_cost_cents bigint NOT NULL DEFAULT 0,
+  estimated_profit_cents bigint NOT NULL DEFAULT 0,
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT client_purchases_amount_check CHECK (amount_cents >= 0)
+  CONSTRAINT client_purchases_amount_check CHECK (amount_cents >= 0),
+  CONSTRAINT client_purchases_status_check CHECK (status IN ('pendente', 'pago', 'cancelado')),
+  CONSTRAINT client_purchases_installments_check CHECK (installments_count >= 1 and installments_count <= 60),
+  CONSTRAINT client_purchases_estimated_cost_check CHECK (estimated_cost_cents >= 0),
+  CONSTRAINT client_purchases_estimated_profit_check CHECK (estimated_profit_cents >= -100000000000 and estimated_profit_cents <= 100000000000)
 );
+
+ALTER TABLE public.client_purchases ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pago';
+ALTER TABLE public.client_purchases ADD COLUMN IF NOT EXISTS payment_method_id bigint;
+ALTER TABLE public.client_purchases ADD COLUMN IF NOT EXISTS installments_count integer NOT NULL DEFAULT 1;
+ALTER TABLE public.client_purchases ADD COLUMN IF NOT EXISTS items jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.client_purchases ADD COLUMN IF NOT EXISTS estimated_cost_cents bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.client_purchases ADD COLUMN IF NOT EXISTS estimated_profit_cents bigint NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS client_purchases_account_client_idx
   ON public.client_purchases(account_id, client_id, purchased_at desc);

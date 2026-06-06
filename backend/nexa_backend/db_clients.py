@@ -1,6 +1,10 @@
 import json
+from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, connection
+
+from nexa_backend.db_finance import create_sale_receivables, upsert_sale_revenue
 
 
 def _format_cpf_cnpj(value: str | None) -> str | None:
@@ -506,7 +510,8 @@ def list_client_purchases(*, account_id: int, client_id: int) -> list[dict]:
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            select id, purchased_at, amount_cents, notes
+            select id, purchased_at, amount_cents, status, payment_method_id, installments_count,
+                   items, estimated_cost_cents, estimated_profit_cents, notes
             from public.client_purchases
             where account_id = %s
               and client_id = %s
@@ -515,16 +520,100 @@ def list_client_purchases(*, account_id: int, client_id: int) -> list[dict]:
             [int(account_id), int(client_id)],
         )
         out = []
-        for purchase_id, purchased_at, amount_cents, notes in cursor.fetchall():
+        for (
+            purchase_id,
+            purchased_at,
+            amount_cents,
+            status,
+            payment_method_id,
+            installments_count,
+            items,
+            estimated_cost_cents,
+            estimated_profit_cents,
+            notes,
+        ) in cursor.fetchall():
             out.append(
                 {
                     "id": int(purchase_id),
                     "purchasedAt": purchased_at.isoformat() if purchased_at else None,
                     "amountCents": int(amount_cents or 0),
+                    "status": str(status or "pago"),
+                    "paymentMethodId": int(payment_method_id) if payment_method_id is not None else None,
+                    "installmentsCount": int(installments_count or 1),
+                    "items": items if isinstance(items, list) else [],
+                    "estimatedCostCents": int(estimated_cost_cents or 0),
+                    "estimatedProfitCents": int(estimated_profit_cents or 0),
                     "notes": str(notes) if notes else None,
                 }
             )
         return out
+
+
+def _to_decimal_qty(value) -> Decimal | None:
+    if isinstance(value, bool):
+        return None
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            d = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            return None
+    elif isinstance(value, str):
+        raw = value.strip().replace(",", ".")
+        if not raw:
+            return None
+        if len(raw) > 24:
+            return None
+        try:
+            d = Decimal(raw)
+        except (InvalidOperation, ValueError):
+            return None
+    else:
+        return None
+
+    if d.is_nan() or d.is_infinite():
+        return None
+    if d <= 0:
+        return None
+    if d > Decimal("999999999.999"):
+        return None
+    return d.quantize(Decimal("0.001"))
+
+
+def _compute_estimated_cost_cents(*, account_id: int, items: list[dict]) -> int:
+    if not items:
+        return 0
+    normalized: list[tuple[int, Decimal]] = []
+    product_ids: set[int] = set()
+    for raw in items:
+        if not isinstance(raw, dict):
+            raise ValueError("invalid_payload")
+        product_id = raw.get("productId")
+        qty = _to_decimal_qty(raw.get("quantity"))
+        if not isinstance(product_id, int) or product_id <= 0 or qty is None:
+            raise ValueError("invalid_payload")
+        normalized.append((int(product_id), qty))
+        product_ids.add(int(product_id))
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            select id, cost_cents
+            from public.products
+            where account_id = %s and id = any(%s)
+            """,
+            [int(account_id), list(product_ids)],
+        )
+        cost_by_id = {int(pid): int(cost_cents or 0) for pid, cost_cents in cursor.fetchall()}
+        if len(cost_by_id) != len(product_ids):
+            raise ValueError("invalid_payload")
+
+    total = Decimal("0")
+    for product_id, qty in normalized:
+        cost_cents = Decimal(str(cost_by_id[product_id]))
+        total += cost_cents * qty
+    return int(total.quantize(Decimal("1")))
 
 
 def add_client_purchase(
@@ -533,18 +622,61 @@ def add_client_purchase(
     client_id: int,
     purchased_at: str | None,
     amount_cents: int,
+    status: str,
+    payment_method_id: int | None,
+    installments_count: int,
+    items: list[dict] | None,
     notes: str | None,
 ) -> dict:
+    items_list = items if isinstance(items, list) else []
+    estimated_cost_cents = _compute_estimated_cost_cents(account_id=int(account_id), items=items_list)
+    estimated_profit_cents = int(amount_cents) - int(estimated_cost_cents)
+
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            insert into public.client_purchases (account_id, client_id, purchased_at, amount_cents, notes)
-            values (%s, %s, coalesce(%s::timestamptz, now()), %s, %s)
-            returning id, purchased_at, amount_cents, notes
+            insert into public.client_purchases (
+              account_id, client_id, purchased_at, amount_cents,
+              status, payment_method_id, installments_count,
+              items, estimated_cost_cents, estimated_profit_cents,
+              notes
+            )
+            values (
+              %s, %s, coalesce(%s::timestamptz, now()), %s,
+              %s, %s, %s,
+              %s::jsonb, %s, %s,
+              %s
+            )
+            returning
+              id, purchased_at, amount_cents, status, payment_method_id, installments_count,
+              items, estimated_cost_cents, estimated_profit_cents, notes
             """,
-            [int(account_id), int(client_id), str(purchased_at) if purchased_at else None, int(amount_cents), notes],
+            [
+                int(account_id),
+                int(client_id),
+                str(purchased_at) if purchased_at else None,
+                int(amount_cents),
+                str(status),
+                int(payment_method_id) if payment_method_id is not None else None,
+                int(installments_count),
+                json.dumps(items_list, separators=(",", ":")),
+                int(estimated_cost_cents),
+                int(estimated_profit_cents),
+                notes,
+            ],
         )
-        purchase_id, purchased_at_row, amount_cents_row, notes_row = cursor.fetchone()
+        (
+            purchase_id,
+            purchased_at_row,
+            amount_cents_row,
+            status_row,
+            payment_method_id_row,
+            installments_count_row,
+            items_row,
+            estimated_cost_cents_row,
+            estimated_profit_cents_row,
+            notes_row,
+        ) = cursor.fetchone()
         cursor.execute(
             """
             update public.clients
@@ -562,10 +694,36 @@ def add_client_purchase(
                 int(client_id),
             ],
         )
+        purchased_on = purchased_at_row.date() if purchased_at_row else date.today()
+        if int(installments_count_row or 1) > 1 or str(status_row or "") != "pago":
+            create_sale_receivables(
+                account_id=int(account_id),
+                sale_id=int(purchase_id),
+                purchased_on=purchased_on,
+                total_amount_cents=int(amount_cents_row or 0),
+                installments_count=int(installments_count_row or 1),
+                status=str(status_row or "pendente"),
+                payment_method_id=int(payment_method_id_row) if payment_method_id_row is not None else None,
+            )
+        if str(status_row or "") == "pago":
+            upsert_sale_revenue(
+                account_id=int(account_id),
+                sale_id=int(purchase_id),
+                amount_cents=int(amount_cents_row or 0),
+                occurred_on=purchased_on.isoformat(),
+                payment_method_id=int(payment_method_id_row) if payment_method_id_row is not None else None,
+            )
+
         return {
             "id": int(purchase_id),
             "purchasedAt": purchased_at_row.isoformat() if purchased_at_row else None,
             "amountCents": int(amount_cents_row or 0),
+            "status": str(status_row or "pago"),
+            "paymentMethodId": int(payment_method_id_row) if payment_method_id_row is not None else None,
+            "installmentsCount": int(installments_count_row or 1),
+            "items": items_row if isinstance(items_row, list) else [],
+            "estimatedCostCents": int(estimated_cost_cents_row or 0),
+            "estimatedProfitCents": int(estimated_profit_cents_row or 0),
             "notes": str(notes_row) if notes_row else None,
         }
 
@@ -631,6 +789,10 @@ def list_sales(
               c.email,
               p.purchased_at,
               p.amount_cents,
+              p.status,
+              p.installments_count,
+              p.estimated_cost_cents,
+              p.estimated_profit_cents,
               p.notes
             from public.client_purchases p
             join public.clients c
@@ -662,7 +824,19 @@ def list_sales(
             ],
         )
         out = []
-        for sale_id, cid, cname, cemail, purchased_at, amount_cents, notes in cursor.fetchall():
+        for (
+            sale_id,
+            cid,
+            cname,
+            cemail,
+            purchased_at,
+            amount_cents,
+            status,
+            installments_count,
+            estimated_cost_cents,
+            estimated_profit_cents,
+            notes,
+        ) in cursor.fetchall():
             out.append(
                 {
                     "id": int(sale_id),
@@ -671,6 +845,10 @@ def list_sales(
                     "clientEmail": str(cemail or ""),
                     "purchasedAt": purchased_at.isoformat() if purchased_at else None,
                     "amountCents": int(amount_cents or 0),
+                    "status": str(status or "pago"),
+                    "installmentsCount": int(installments_count or 1),
+                    "estimatedCostCents": int(estimated_cost_cents or 0),
+                    "estimatedProfitCents": int(estimated_profit_cents or 0),
                     "notes": str(notes) if notes else None,
                 }
             )
@@ -692,9 +870,9 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
         cursor.execute(
             """
             select
-              coalesce(sum(amount_cents), 0)::bigint as revenue_cents,
+              coalesce(sum(case when status = 'pago' then amount_cents else 0 end), 0)::bigint as revenue_cents,
               count(*)::int as sales_count,
-              coalesce(round(avg(amount_cents)), 0)::bigint as avg_ticket_cents
+              coalesce(round(avg(case when status = 'pago' then amount_cents else null end)), 0)::bigint as avg_ticket_cents
             from public.client_purchases
             where account_id = %s
               and purchased_at >= date_trunc('month', now())
@@ -716,7 +894,7 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
             agg as (
               select
                 date_trunc('month', purchased_at) as m,
-                coalesce(sum(amount_cents), 0)::bigint as revenue_cents
+                coalesce(sum(case when status = 'pago' then amount_cents else 0 end), 0)::bigint as revenue_cents
               from public.client_purchases
               where account_id = %s
                 and purchased_at >= (select min(m) from months)
@@ -742,6 +920,9 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
               c.name,
               p.purchased_at,
               p.amount_cents,
+              p.status,
+              p.installments_count,
+              p.estimated_profit_cents,
               p.notes
             from public.client_purchases p
             join public.clients c
@@ -754,7 +935,7 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
             [int(account_id)],
         )
         recent_sales = []
-        for sale_id, client_id, client_name, purchased_at, amount_cents, notes in cursor.fetchall():
+        for sale_id, client_id, client_name, purchased_at, amount_cents, status, installments_count, estimated_profit_cents, notes in cursor.fetchall():
             recent_sales.append(
                 {
                     "id": int(sale_id),
@@ -762,6 +943,9 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
                     "clientName": str(client_name or ""),
                     "purchasedAt": purchased_at.isoformat() if purchased_at else None,
                     "amountCents": int(amount_cents or 0),
+                    "status": str(status or "pago"),
+                    "installmentsCount": int(installments_count or 1),
+                    "estimatedProfitCents": int(estimated_profit_cents or 0),
                     "notes": str(notes) if notes else None,
                 }
             )

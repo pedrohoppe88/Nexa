@@ -31,7 +31,7 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
-  { label: 'Financeiro', icon: Wallet, key: 'financeiro' },
+  { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]
@@ -218,6 +218,7 @@ export default function Products() {
   const [pageError, setPageError] = useState<string | null>(null)
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [modalTab, setModalTab] = useState<'info' | 'precos' | 'estoque' | 'detalhes'>('info')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editInitial, setEditInitial] = useState<FormState | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -322,6 +323,7 @@ export default function Products() {
     setEditingId(null)
     setEditInitial(null)
     setFormError(null)
+    setModalTab('info')
     setForm(emptyForm)
     setModalOpen(true)
   }
@@ -332,12 +334,14 @@ export default function Products() {
     setEditInitial(initial)
     setForm(initial)
     setFormError(null)
+    setModalTab('info')
     setModalOpen(true)
   }
 
   function closeModal() {
     if (saving) return
     setModalOpen(false)
+    setModalTab('info')
     setEditingId(null)
     setEditInitial(null)
     setFormError(null)
@@ -861,352 +865,442 @@ export default function Products() {
         <div
           data-testid="products-form-modal"
           data-mode={isEditing ? 'edit' : 'create'}
+          data-tab={modalTab}
           role="dialog"
           aria-modal="true"
           aria-labelledby="products-form-modal-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
-          <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2
-                  id="products-form-modal-title"
-                  data-testid="products-form-modal-title"
-                  className="text-lg font-bold text-slate-900"
+          <div className="flex w-full max-w-5xl max-h-[85vh] flex-col overflow-hidden rounded-2xl bg-white shadow-soft">
+            <div className="p-6 pb-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2
+                    id="products-form-modal-title"
+                    data-testid="products-form-modal-title"
+                    className="text-lg font-bold text-slate-900"
+                  >
+                    {isEditing ? 'Editar produto' : 'Novo produto'}
+                  </h2>
+                  <p className="text-sm text-slate-500">
+                    {isEditing ? 'Atualize as informações do produto.' : 'Cadastre um novo item no catálogo.'}
+                  </p>
+                </div>
+                <button
+                  data-testid="products-form-modal-close-btn"
+                  type="button"
+                  className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+                  onClick={closeModal}
+                  disabled={saving}
                 >
-                  {isEditing ? 'Editar produto' : 'Novo produto'}
-                </h2>
-                <p className="text-sm text-slate-500">
-                  {isEditing ? 'Atualize as informações do produto.' : 'Cadastre um novo item no catálogo.'}
-                </p>
+                  <X className="h-5 w-5" />
+                </button>
               </div>
-              <button
-                data-testid="products-form-modal-close-btn"
-                className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
-                onClick={closeModal}
-                disabled={saving}
-              >
-                <X className="h-5 w-5" />
-              </button>
+
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  data-testid="products-form-tabs"
+                  role="tablist"
+                  className="inline-flex rounded-xl bg-slate-100 p-1"
+                >
+                  <button
+                    data-testid="products-form-tab-info"
+                    data-active={modalTab === 'info'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      modalTab === 'info'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setModalTab('info')}
+                  >
+                    Informações
+                  </button>
+                  <button
+                    data-testid="products-form-tab-precos"
+                    data-active={modalTab === 'precos'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      modalTab === 'precos'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setModalTab('precos')}
+                  >
+                    Preços
+                  </button>
+                  <button
+                    data-testid="products-form-tab-estoque"
+                    data-active={modalTab === 'estoque'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      modalTab === 'estoque'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setModalTab('estoque')}
+                  >
+                    Estoque
+                  </button>
+                  <button
+                    data-testid="products-form-tab-detalhes"
+                    data-active={modalTab === 'detalhes'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      modalTab === 'detalhes'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setModalTab('detalhes')}
+                  >
+                    Detalhes
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <form
-              id="products-form"
-              data-testid="products-form"
-              className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-5"
-              onSubmit={handleSubmit}
-            >
-              {formError && (
-                <div
-                  data-testid="products-form-error"
-                  role="alert"
-                  className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-                >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="label" htmlFor="products-form-name">
-                  Nome <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  id="products-form-name"
-                  name="name"
-                  data-testid="products-form-name-input"
-                  className="input"
-                  placeholder="Ex.: Refrigerante Cola 2L"
-                  value={form.name}
-                  onChange={(e) => update('name', e.target.value)}
-                  maxLength={160}
-                  disabled={saving}
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="products-form-sku">SKU</label>
-                  <input
-                    id="products-form-sku"
-                    name="sku"
-                    data-testid="products-form-sku-input"
-                    className="input"
-                    placeholder="Ex.: REF-COLA-2L"
-                    value={form.sku}
-                    onChange={(e) => update('sku', e.target.value)}
-                    onBlur={() => update('sku', normalizeSku(form.sku))}
-                    maxLength={60}
-                    disabled={saving}
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Letras, números, ponto, hífen ou underscore. Será convertido para maiúsculas.
-                  </p>
-                </div>
-                <div>
-                  <label className="label" htmlFor="products-form-barcode">Código de barras</label>
-                  <input
-                    id="products-form-barcode"
-                    name="barcode"
-                    data-testid="products-form-barcode-input"
-                    className="input"
-                    placeholder="Ex.: 7891234567890"
-                    value={form.barcode}
-                    onChange={(e) => update('barcode', normalizeBarcode(e.target.value))}
-                    inputMode="numeric"
-                    maxLength={32}
-                    disabled={saving}
-                  />
-                  <p className="mt-1 text-xs text-slate-500">Entre 6 e 32 dígitos.</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="products-form-category">Categoria</label>
-                  <input
-                    id="products-form-category"
-                    name="category"
-                    data-testid="products-form-category-input"
-                    className="input"
-                    placeholder="Ex.: Bebidas"
-                    value={form.category}
-                    onChange={(e) => update('category', e.target.value)}
-                    maxLength={80}
-                    disabled={saving}
-                    list="products-form-category-options"
-                  />
-                  <datalist id="products-form-category-options">
-                    {categories.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </div>
-                <div>
-                  <label className="label" htmlFor="products-form-unit">
-                    Unidade <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="products-form-unit"
-                    name="unit"
-                    data-testid="products-form-unit-select"
-                    className="input"
-                    value={form.unit}
-                    onChange={(e) => update('unit', e.target.value as ProductUnit)}
-                    disabled={saving}
-                    required
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6 pr-5">
+              <form
+                id="products-form"
+                data-testid="products-form"
+                data-tab={modalTab}
+                className="space-y-4"
+                onSubmit={handleSubmit}
+              >
+                {formError && (
+                  <div
+                    data-testid="products-form-error"
+                    role="alert"
+                    className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
                   >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u} — {unitLabel(u)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+                    <span>{formError}</span>
+                  </div>
+                )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="products-form-price">
-                    Preço de venda (R$) <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="products-form-price"
-                    name="price"
-                    data-testid="products-form-price-input"
-                    className="input"
-                    placeholder="0,00"
-                    value={form.price}
-                    onChange={(e) => update('price', e.target.value)}
-                    inputMode="decimal"
-                    disabled={saving}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="products-form-cost">Preço de custo (R$)</label>
-                  <input
-                    id="products-form-cost"
-                    name="cost"
-                    data-testid="products-form-cost-input"
-                    className="input"
-                    placeholder="0,00"
-                    value={form.cost}
-                    onChange={(e) => update('cost', e.target.value)}
-                    inputMode="decimal"
-                    disabled={saving}
-                  />
-                </div>
-              </div>
+                {modalTab === 'info' && (
+                  <>
+                    <div>
+                      <label className="label" htmlFor="products-form-name">
+                        Nome <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="products-form-name"
+                        name="name"
+                        data-testid="products-form-name-input"
+                        className="input"
+                        placeholder="Ex.: Refrigerante Cola 2L"
+                        value={form.name}
+                        onChange={(e) => update('name', e.target.value)}
+                        maxLength={160}
+                        disabled={saving}
+                        required
+                      />
+                    </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-slate-100 pt-4">
-                <div>
-                  <label className="label" htmlFor="products-form-promo">Preço promocional (R$)</label>
-                  <input
-                    id="products-form-promo"
-                    name="promotionalPrice"
-                    className="input"
-                    placeholder="0,00"
-                    value={form.promotionalPrice}
-                    onChange={(e) => update('promotionalPrice', e.target.value)}
-                    inputMode="decimal"
-                    disabled={saving}
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="products-form-weight">Peso (gramas)</label>
-                  <input
-                    id="products-form-weight"
-                    name="weight"
-                    className="input"
-                    placeholder="Ex.: 500"
-                    value={form.weight}
-                    onChange={(e) => update('weight', e.target.value)}
-                    inputMode="numeric"
-                    disabled={saving}
-                  />
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="products-form-sku">SKU</label>
+                        <input
+                          id="products-form-sku"
+                          name="sku"
+                          data-testid="products-form-sku-input"
+                          className="input"
+                          placeholder="Ex.: REF-COLA-2L"
+                          value={form.sku}
+                          onChange={(e) => update('sku', e.target.value)}
+                          onBlur={() => update('sku', normalizeSku(form.sku))}
+                          maxLength={60}
+                          disabled={saving}
+                        />
+                        <p className="mt-1 text-xs text-slate-500">
+                          Letras, números, ponto, hífen ou underscore. Será convertido para maiúsculas.
+                        </p>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="products-form-barcode">Código de barras</label>
+                        <input
+                          id="products-form-barcode"
+                          name="barcode"
+                          data-testid="products-form-barcode-input"
+                          className="input"
+                          placeholder="Ex.: 7891234567890"
+                          value={form.barcode}
+                          onChange={(e) => update('barcode', normalizeBarcode(e.target.value))}
+                          inputMode="numeric"
+                          maxLength={32}
+                          disabled={saving}
+                        />
+                        <p className="mt-1 text-xs text-slate-500">Entre 6 e 32 dígitos.</p>
+                      </div>
+                    </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-slate-100 pt-4">
-                <div>
-                  <label className="label" htmlFor="products-form-lot">Lote</label>
-                  <input
-                    id="products-form-lot"
-                    name="lotNumber"
-                    className="input"
-                    placeholder="Ex.: LOT123"
-                    value={form.lotNumber}
-                    onChange={(e) => update('lotNumber', e.target.value)}
-                    disabled={saving}
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="products-form-expiry">Data de validade</label>
-                  <input
-                    id="products-form-expiry"
-                    name="expirationDate"
-                    type="date"
-                    className="input"
-                    value={form.expirationDate}
-                    onChange={(e) => update('expirationDate', e.target.value)}
-                    disabled={saving}
-                  />
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="products-form-category">Categoria</label>
+                        <input
+                          id="products-form-category"
+                          name="category"
+                          data-testid="products-form-category-input"
+                          className="input"
+                          placeholder="Ex.: Bebidas"
+                          value={form.category}
+                          onChange={(e) => update('category', e.target.value)}
+                          maxLength={80}
+                          disabled={saving}
+                          list="products-form-category-options"
+                        />
+                        <datalist id="products-form-category-options">
+                          {categories.map((c) => (
+                            <option key={c} value={c} />
+                          ))}
+                        </datalist>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="products-form-unit">
+                          Unidade <span className="text-rose-600">*</span>
+                        </label>
+                        <select
+                          id="products-form-unit"
+                          name="unit"
+                          data-testid="products-form-unit-select"
+                          className="input"
+                          value={form.unit}
+                          onChange={(e) => update('unit', e.target.value as ProductUnit)}
+                          disabled={saving}
+                          required
+                        >
+                          {UNITS.map((u) => (
+                            <option key={u} value={u}>
+                              {u} — {unitLabel(u)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
 
-              <div className="border-t border-slate-100 pt-4">
-                <label className="label" htmlFor="products-form-origin">Origem</label>
-                <input
-                  id="products-form-origin"
-                  name="origin"
-                  className="input"
-                  placeholder="Ex.: Importado / Nacional"
-                  value={form.origin}
-                  onChange={(e) => update('origin', e.target.value)}
-                  disabled={saving}
-                />
-              </div>
+                    <div>
+                      <label className="label" htmlFor="products-form-status">Status</label>
+                      <select
+                        id="products-form-status"
+                        name="status"
+                        data-testid="products-form-status-select"
+                        className="input"
+                        value={form.status}
+                        onChange={(e) => update('status', e.target.value as ProductStatus)}
+                        disabled={saving}
+                      >
+                        <option value="ativo">Ativo</option>
+                        <option value="inativo">Inativo</option>
+                      </select>
+                    </div>
+                  </>
+                )}
 
-              <div className="flex items-center gap-2 border-t border-slate-100 pt-4">
-                <input
-                  id="products-form-iskit"
-                  name="isKit"
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-                  checked={form.isKit}
-                  onChange={(e) => update('isKit', e.target.checked)}
-                  disabled={saving}
-                />
-                <label htmlFor="products-form-iskit" className="text-sm font-medium text-slate-700">
-                  Este produto é um kit (conjunto de itens)
-                </label>
-              </div>
+                {modalTab === 'precos' && (
+                  <>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="products-form-price">
+                          Preço de venda (R$) <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="products-form-price"
+                          name="price"
+                          data-testid="products-form-price-input"
+                          className="input"
+                          placeholder="0,00"
+                          value={form.price}
+                          onChange={(e) => update('price', e.target.value)}
+                          inputMode="decimal"
+                          disabled={saving}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="products-form-cost">Preço de custo (R$)</label>
+                        <input
+                          id="products-form-cost"
+                          name="cost"
+                          data-testid="products-form-cost-input"
+                          className="input"
+                          placeholder="0,00"
+                          value={form.cost}
+                          onChange={(e) => update('cost', e.target.value)}
+                          inputMode="decimal"
+                          disabled={saving}
+                        />
+                      </div>
+                    </div>
 
-              <div className="border-t border-slate-100 pt-4">
-                <label className="label" htmlFor="products-form-tech">Ficha técnica</label>
-                <textarea
-                  id="products-form-tech"
-                  name="technicalSpec"
-                  className="input min-h-[96px] resize-y"
-                  placeholder="Especificações detalhadas do produto..."
-                  value={form.technicalSpec}
-                  onChange={(e) => update('technicalSpec', e.target.value)}
-                  disabled={saving}
-                />
-              </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="products-form-promo">Preço promocional (R$)</label>
+                        <input
+                          id="products-form-promo"
+                          name="promotionalPrice"
+                          className="input"
+                          placeholder="0,00"
+                          value={form.promotionalPrice}
+                          onChange={(e) => update('promotionalPrice', e.target.value)}
+                          inputMode="decimal"
+                          disabled={saving}
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="products-form-weight">Peso (gramas)</label>
+                        <input
+                          id="products-form-weight"
+                          name="weight"
+                          className="input"
+                          placeholder="Ex.: 500"
+                          value={form.weight}
+                          onChange={(e) => update('weight', e.target.value)}
+                          inputMode="numeric"
+                          disabled={saving}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="products-form-stock">Estoque atual</label>
-                  <input
-                    id="products-form-stock"
-                    name="stockQuantity"
-                    data-testid="products-form-stock-input"
-                    className="input"
-                    placeholder="0"
-                    value={form.stockQuantity}
-                    onChange={(e) => update('stockQuantity', e.target.value)}
-                    inputMode="decimal"
-                    disabled={saving}
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="products-form-stock-min">Estoque mínimo</label>
-                  <input
-                    id="products-form-stock-min"
-                    name="stockMin"
-                    data-testid="products-form-stock-min-input"
-                    className="input"
-                    placeholder="0"
-                    value={form.stockMin}
-                    onChange={(e) => update('stockMin', e.target.value)}
-                    inputMode="decimal"
-                    disabled={saving}
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Avisaremos quando o estoque atingir esse valor.
-                  </p>
-                </div>
-              </div>
+                {modalTab === 'estoque' && (
+                  <>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="products-form-stock">Estoque atual</label>
+                        <input
+                          id="products-form-stock"
+                          name="stockQuantity"
+                          data-testid="products-form-stock-input"
+                          className="input"
+                          placeholder="0"
+                          value={form.stockQuantity}
+                          onChange={(e) => update('stockQuantity', e.target.value)}
+                          inputMode="decimal"
+                          disabled={saving}
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="products-form-stock-min">Estoque mínimo</label>
+                        <input
+                          id="products-form-stock-min"
+                          name="stockMin"
+                          data-testid="products-form-stock-min-input"
+                          className="input"
+                          placeholder="0"
+                          value={form.stockMin}
+                          onChange={(e) => update('stockMin', e.target.value)}
+                          inputMode="decimal"
+                          disabled={saving}
+                        />
+                        <p className="mt-1 text-xs text-slate-500">
+                          Avisaremos quando o estoque atingir esse valor.
+                        </p>
+                      </div>
+                    </div>
 
-              <div>
-                <label className="label" htmlFor="products-form-description">Descrição</label>
-                <textarea
-                  id="products-form-description"
-                  name="description"
-                  data-testid="products-form-description-input"
-                  className="input min-h-[96px] resize-y"
-                  placeholder="Detalhes, especificações, observações..."
-                  value={form.description}
-                  onChange={(e) => update('description', e.target.value)}
-                  maxLength={2000}
-                  disabled={saving}
-                />
-              </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="products-form-lot">Lote</label>
+                        <input
+                          id="products-form-lot"
+                          name="lotNumber"
+                          className="input"
+                          placeholder="Ex.: LOT123"
+                          value={form.lotNumber}
+                          onChange={(e) => update('lotNumber', e.target.value)}
+                          disabled={saving}
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="products-form-expiry">Data de validade</label>
+                        <input
+                          id="products-form-expiry"
+                          name="expirationDate"
+                          type="date"
+                          className="input"
+                          value={form.expirationDate}
+                          onChange={(e) => update('expirationDate', e.target.value)}
+                          disabled={saving}
+                        />
+                      </div>
+                    </div>
 
-              <div>
-                <label className="label" htmlFor="products-form-status">Status</label>
-                <select
-                  id="products-form-status"
-                  name="status"
-                  data-testid="products-form-status-select"
-                  className="input"
-                  value={form.status}
-                  onChange={(e) => update('status', e.target.value as ProductStatus)}
-                  disabled={saving}
-                >
-                  <option value="ativo">Ativo</option>
-                  <option value="inativo">Inativo</option>
-                </select>
-              </div>
+                    <div>
+                      <label className="label" htmlFor="products-form-origin">Origem</label>
+                      <input
+                        id="products-form-origin"
+                        name="origin"
+                        className="input"
+                        placeholder="Ex.: Importado / Nacional"
+                        value={form.origin}
+                        onChange={(e) => update('origin', e.target.value)}
+                        disabled={saving}
+                      />
+                    </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="products-form-iskit"
+                        name="isKit"
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                        checked={form.isKit}
+                        onChange={(e) => update('isKit', e.target.checked)}
+                        disabled={saving}
+                      />
+                      <label htmlFor="products-form-iskit" className="text-sm font-medium text-slate-700">
+                        Este produto é um kit (conjunto de itens)
+                      </label>
+                    </div>
+                  </>
+                )}
+
+                {modalTab === 'detalhes' && (
+                  <>
+                    <div>
+                      <label className="label" htmlFor="products-form-description">Descrição</label>
+                      <textarea
+                        id="products-form-description"
+                        name="description"
+                        data-testid="products-form-description-input"
+                        className="input min-h-[96px] resize-y"
+                        placeholder="Detalhes, especificações, observações..."
+                        value={form.description}
+                        onChange={(e) => update('description', e.target.value)}
+                        maxLength={2000}
+                        disabled={saving}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="label" htmlFor="products-form-tech">Ficha técnica</label>
+                      <textarea
+                        id="products-form-tech"
+                        name="technicalSpec"
+                        className="input min-h-[96px] resize-y"
+                        placeholder="Especificações detalhadas do produto..."
+                        value={form.technicalSpec}
+                        onChange={(e) => update('technicalSpec', e.target.value)}
+                        disabled={saving}
+                      />
+                    </div>
+                  </>
+                )}
+              </form>
+            </div>
+
+            <div className="border-t border-slate-200 bg-white px-6 py-4">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   data-testid="products-form-cancel-btn"
                   type="button"
-                  className="btn-ghost"
+                  className="btn-ghost border border-slate-200"
                   onClick={closeModal}
                   disabled={saving}
                 >
@@ -1216,13 +1310,15 @@ export default function Products() {
                   id="products-form-submit-btn"
                   data-testid="products-form-submit-btn"
                   type="submit"
+                  form="products-form"
                   className="btn-primary"
                   disabled={saving || (isEditing && !hasChanges)}
                 >
+                  {!isEditing && <Plus className="h-4 w-4" />}
                   {saving ? 'Salvando...' : isEditing ? 'Salvar alterações' : 'Criar produto'}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}

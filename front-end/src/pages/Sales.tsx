@@ -14,7 +14,25 @@ type Purchase = {
   id: number
   purchasedAt: string | null
   amountCents: number
+  status: 'pendente' | 'pago' | 'cancelado'
+  paymentMethodId: number | null
+  installmentsCount: number
+  items: Array<{ productId: number; quantity: number }>
+  estimatedProfitCents: number
   notes?: string | null
+}
+
+type ProductOption = {
+  id: number
+  name: string
+  unit: string
+}
+
+type PaymentMethod = {
+  id: number
+  name: string
+  kind: string
+  isActive: boolean
 }
 
 type SaleRow = {
@@ -24,6 +42,10 @@ type SaleRow = {
   purchaseId: number
   purchasedAt: string | null
   amountCents: number
+  status: 'pendente' | 'pago' | 'cancelado'
+  installmentsCount: number
+  paymentMethodId: number | null
+  estimatedProfitCents: number
   notes: string | null
 }
 
@@ -33,7 +55,7 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
-  { label: 'Financeiro', icon: Wallet, key: 'financeiro' },
+  { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]
@@ -134,12 +156,19 @@ export default function Sales() {
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [createTab, setCreateTab] = useState<'venda' | 'pagamento' | 'itens' | 'observacoes'>('venda')
   const [createClientId, setCreateClientId] = useState<number | null>(null)
   const [createAmount, setCreateAmount] = useState('')
   const [createWhen, setCreateWhen] = useState('')
+  const [createStatus, setCreateStatus] = useState<Purchase['status']>('pago')
+  const [createInstallmentsCount, setCreateInstallmentsCount] = useState(1)
+  const [createPaymentMethodId, setCreatePaymentMethodId] = useState<number | null>(null)
+  const [createItems, setCreateItems] = useState<Array<{ productId: number | null; quantity: string }>>([])
   const [createNotes, setCreateNotes] = useState('')
   const [createBusy, setCreateBusy] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [products, setProducts] = useState<ProductOption[]>([])
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([])
 
   function handleSessionExpired() {
     logout()
@@ -174,6 +203,10 @@ export default function Sales() {
                 purchaseId: p.id,
                 purchasedAt: p.purchasedAt,
                 amountCents: Number(p.amountCents) || 0,
+                status: p.status,
+                installmentsCount: Number(p.installmentsCount) || 1,
+                paymentMethodId: p.paymentMethodId ?? null,
+                estimatedProfitCents: Number(p.estimatedProfitCents) || 0,
                 notes: (p.notes ?? null) as string | null,
               }))
             } catch (err) {
@@ -266,16 +299,31 @@ export default function Sales() {
 
   function openCreate() {
     setCreateOpen(true)
+    setCreateTab('venda')
     setCreateError(null)
     if (clients.length && createClientId === null) setCreateClientId(clients[0].id)
+    if (token) {
+      requestJson<{ products: ProductOption[] }>('/api/products', { method: 'GET', token })
+        .then((res) => setProducts(Array.isArray(res.products) ? res.products : []))
+        .catch(() => setProducts([]))
+      requestJson<{ paymentMethods: PaymentMethod[] }>('/api/finance/payment-methods', { method: 'GET', token })
+        .then((res) => setPaymentMethods(Array.isArray(res.paymentMethods) ? res.paymentMethods : []))
+        .catch(() => setPaymentMethods([]))
+    }
+    if (createItems.length === 0) setCreateItems([{ productId: null, quantity: '1' }])
   }
 
   function closeCreate() {
     if (createBusy) return
     setCreateOpen(false)
+    setCreateTab('venda')
     setCreateError(null)
     setCreateAmount('')
     setCreateWhen('')
+    setCreateStatus('pago')
+    setCreateInstallmentsCount(1)
+    setCreatePaymentMethodId(null)
+    setCreateItems([])
     setCreateNotes('')
   }
 
@@ -305,7 +353,20 @@ export default function Sales() {
       const res = await requestJson<{ purchase: Purchase }>(`/api/clients/${createClientId}/purchases`, {
         method: 'POST',
         token,
-        body: { purchasedAt, amountCents: cents, notes: createNotes.trim() || undefined },
+        body: {
+          purchasedAt,
+          amountCents: cents,
+          status: createStatus,
+          installmentsCount: createInstallmentsCount,
+          paymentMethodId: createPaymentMethodId ?? undefined,
+          items: createItems
+            .map((it) => ({
+              productId: it.productId,
+              quantity: Number(String(it.quantity || '').replace(',', '.')),
+            }))
+            .filter((it) => Number.isFinite(it.quantity) && it.quantity > 0 && typeof it.productId === 'number'),
+          notes: createNotes.trim() || undefined,
+        },
       })
       const p = res.purchase
       const clientName = clients.find((c) => c.id === createClientId)?.name || 'Cliente'
@@ -316,6 +377,10 @@ export default function Sales() {
         purchaseId: p.id,
         purchasedAt: p.purchasedAt,
         amountCents: Number(p.amountCents) || 0,
+        status: p.status,
+        installmentsCount: Number(p.installmentsCount) || 1,
+        paymentMethodId: p.paymentMethodId ?? null,
+        estimatedProfitCents: Number(p.estimatedProfitCents) || 0,
         notes: (p.notes ?? null) as string | null,
       }
       setSales((prev) => [newRow, ...prev].sort(sortByPurchasedAtDesc))
@@ -650,15 +715,33 @@ export default function Sales() {
                       >
                         <td className="px-5 py-4 text-slate-700">
                           {s.purchasedAt ? (
-                            <span className="inline-flex items-center gap-2">
-                              <Calendar className="h-4 w-4 text-slate-400" />
-                              <span
-                                data-testid={`sales-row-${s.purchaseId}-date`}
-                                className="font-medium text-slate-900"
-                              >
-                                {dayTime.format(new Date(s.purchasedAt))}
+                            <div>
+                              <span className="inline-flex items-center gap-2">
+                                <Calendar className="h-4 w-4 text-slate-400" />
+                                <span
+                                  data-testid={`sales-row-${s.purchaseId}-date`}
+                                  className="font-medium text-slate-900"
+                                >
+                                  {dayTime.format(new Date(s.purchasedAt))}
+                                </span>
                               </span>
-                            </span>
+                              <div className="mt-1">
+                                <span
+                                  className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                    s.status === 'pago'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : s.status === 'pendente'
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  {s.status === 'pago' ? 'Pago' : s.status === 'pendente' ? 'Pendente' : 'Cancelado'}
+                                </span>
+                                {s.installmentsCount > 1 && (
+                                  <span className="ml-2 text-xs text-slate-500">{s.installmentsCount}x</span>
+                                )}
+                              </div>
+                            </div>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
@@ -676,7 +759,10 @@ export default function Sales() {
                           data-testid={`sales-row-${s.purchaseId}-amount`}
                           className="px-5 py-4 text-right font-semibold text-slate-900"
                         >
-                          {formatMoneyBRLFromCents(s.amountCents)}
+                          <div>{formatMoneyBRLFromCents(s.amountCents)}</div>
+                          <div className="mt-1 text-xs font-medium text-slate-500">
+                            Lucro est.: {formatMoneyBRLFromCents(s.estimatedProfitCents)}
+                          </div>
                         </td>
                         <td
                           data-testid={`sales-row-${s.purchaseId}-notes`}
@@ -714,122 +800,340 @@ export default function Sales() {
       {createOpen && (
         <div
           data-testid="sales-create-modal"
+          data-tab={createTab}
           role="dialog"
           aria-modal="true"
           aria-labelledby="sales-create-modal-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2
-                  id="sales-create-modal-title"
-                  data-testid="sales-create-modal-title"
-                  className="text-lg font-bold text-slate-900"
+          <div className="flex w-full max-w-5xl max-h-[85vh] flex-col overflow-hidden rounded-2xl bg-white shadow-soft">
+            <div className="p-6 pb-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2
+                    id="sales-create-modal-title"
+                    data-testid="sales-create-modal-title"
+                    className="text-lg font-bold text-slate-900"
+                  >
+                    Nova venda
+                  </h2>
+                  <p className="text-sm text-slate-500">Registre uma venda para um cliente.</p>
+                </div>
+                <button
+                  data-testid="sales-create-modal-close-btn"
+                  type="button"
+                  className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+                  onClick={closeCreate}
+                  disabled={createBusy}
                 >
-                  Nova venda
-                </h2>
-                <p className="text-sm text-slate-500">Registre uma venda para um cliente.</p>
+                  <X className="h-5 w-5" />
+                </button>
               </div>
-              <button
-                data-testid="sales-create-modal-close-btn"
-                className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
-                onClick={closeCreate}
-                disabled={createBusy}
-              >
-                <X className="h-5 w-5" />
-              </button>
+
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  data-testid="sales-create-tabs"
+                  role="tablist"
+                  className="inline-flex rounded-xl bg-slate-100 p-1"
+                >
+                  <button
+                    data-testid="sales-create-tab-venda"
+                    data-active={createTab === 'venda'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      createTab === 'venda'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setCreateTab('venda')}
+                  >
+                    Venda
+                  </button>
+                  <button
+                    data-testid="sales-create-tab-pagamento"
+                    data-active={createTab === 'pagamento'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      createTab === 'pagamento'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setCreateTab('pagamento')}
+                  >
+                    Pagamento
+                  </button>
+                  <button
+                    data-testid="sales-create-tab-itens"
+                    data-active={createTab === 'itens'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      createTab === 'itens'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setCreateTab('itens')}
+                  >
+                    Itens
+                  </button>
+                  <button
+                    data-testid="sales-create-tab-observacoes"
+                    data-active={createTab === 'observacoes'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      createTab === 'observacoes'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setCreateTab('observacoes')}
+                  >
+                    Observações
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <form
-              id="sales-create-form"
-              data-testid="sales-create-form"
-              className="space-y-4 px-5 py-5"
-              onSubmit={handleCreate}
-            >
-              {createError && (
-                <div
-                  data-testid="sales-create-error"
-                  role="alert"
-                  className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-                >
-                  {createError}
-                </div>
-              )}
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6 pr-5">
+              <form
+                id="sales-create-form"
+                data-testid="sales-create-form"
+                data-tab={createTab}
+                className="space-y-4"
+                onSubmit={handleCreate}
+              >
+                {createError && (
+                  <div
+                    data-testid="sales-create-error"
+                    role="alert"
+                    className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+                  >
+                    {createError}
+                  </div>
+                )}
 
-              <div>
-                <label className="label" htmlFor="sales-create-client">Cliente</label>
-                <select
-                  id="sales-create-client"
-                  name="clientId"
-                  data-testid="sales-create-client-select"
-                  className="input"
-                  value={createClientId === null ? '' : String(createClientId)}
-                  onChange={(e) => setCreateClientId(e.target.value ? Number(e.target.value) : null)}
-                  disabled={createBusy}
-                  required
-                >
-                  {clients
-                    .slice()
-                    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-                    .map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
+                {createTab === 'venda' && (
+                  <>
+                    <div>
+                      <label className="label" htmlFor="sales-create-client">Cliente</label>
+                      <select
+                        id="sales-create-client"
+                        name="clientId"
+                        data-testid="sales-create-client-select"
+                        className="input"
+                        value={createClientId === null ? '' : String(createClientId)}
+                        onChange={(e) => setCreateClientId(e.target.value ? Number(e.target.value) : null)}
+                        disabled={createBusy}
+                        required
+                      >
+                        {clients
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+                          .map((c) => (
+                            <option key={c.id} value={String(c.id)}>
+                              {c.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="sales-create-amount">Valor (R$)</label>
-                  <input
-                    id="sales-create-amount"
-                    name="amount"
-                    data-testid="sales-create-amount-input"
-                    className="input"
-                    placeholder="0,00"
-                    value={createAmount}
-                    onChange={(e) => setCreateAmount(e.target.value)}
-                    disabled={createBusy}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="sales-create-when">Data e hora</label>
-                  <input
-                    id="sales-create-when"
-                    name="purchasedAt"
-                    data-testid="sales-create-when-input"
-                    type="datetime-local"
-                    className="input"
-                    value={createWhen}
-                    onChange={(e) => setCreateWhen(e.target.value)}
-                    disabled={createBusy}
-                  />
-                  <p className="mt-1 text-xs text-slate-500">Em branco para usar a data atual.</p>
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="sales-create-amount">Valor (R$)</label>
+                        <input
+                          id="sales-create-amount"
+                          name="amount"
+                          data-testid="sales-create-amount-input"
+                          className="input"
+                          placeholder="0,00"
+                          value={createAmount}
+                          onChange={(e) => setCreateAmount(e.target.value)}
+                          disabled={createBusy}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="sales-create-when">Data e hora</label>
+                        <input
+                          id="sales-create-when"
+                          name="purchasedAt"
+                          data-testid="sales-create-when-input"
+                          type="datetime-local"
+                          className="input"
+                          value={createWhen}
+                          onChange={(e) => setCreateWhen(e.target.value)}
+                          disabled={createBusy}
+                        />
+                        <p className="mt-1 text-xs text-slate-500">Em branco para usar a data atual.</p>
+                      </div>
+                    </div>
+                  </>
+                )}
 
-              <div>
-                <label className="label" htmlFor="sales-create-notes">Observação</label>
-                <textarea
-                  id="sales-create-notes"
-                  name="notes"
-                  data-testid="sales-create-notes-input"
-                  className="input min-h-[96px] resize-y"
-                  placeholder="Ex.: pedido no balcão, pagamento via PIX..."
-                  value={createNotes}
-                  onChange={(e) => setCreateNotes(e.target.value)}
-                  disabled={createBusy}
-                />
-              </div>
+                {createTab === 'pagamento' && (
+                  <>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor="sales-create-status">Status</label>
+                        <select
+                          id="sales-create-status"
+                          data-testid="sales-create-status"
+                          className="input"
+                          value={createStatus}
+                          onChange={(e) => setCreateStatus(e.target.value as any)}
+                          disabled={createBusy}
+                        >
+                          <option value="pago">Pago</option>
+                          <option value="pendente">Pendente</option>
+                          <option value="cancelado">Cancelado</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="sales-create-installments">Parcelas</label>
+                        <input
+                          id="sales-create-installments"
+                          data-testid="sales-create-installments"
+                          className="input"
+                          type="number"
+                          min={1}
+                          max={60}
+                          value={String(createInstallmentsCount)}
+                          onChange={(e) => setCreateInstallmentsCount(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                          disabled={createBusy}
+                        />
+                      </div>
+                    </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                    <div>
+                      <label className="label" htmlFor="sales-create-payment-method">Forma de pagamento (opcional)</label>
+                      <select
+                        id="sales-create-payment-method"
+                        data-testid="sales-create-payment-method"
+                        className="input"
+                        value={createPaymentMethodId == null ? '' : String(createPaymentMethodId)}
+                        onChange={(e) => setCreatePaymentMethodId(e.target.value ? Number(e.target.value) : null)}
+                        disabled={createBusy}
+                      >
+                        <option value="">Não informar</option>
+                        {paymentMethods
+                          .filter((m) => m.isActive)
+                          .map((m) => (
+                            <option key={m.id} value={String(m.id)}>
+                              {m.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {createTab === 'itens' && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900">Itens (para lucro estimado)</div>
+                        <div className="mt-0.5 text-xs text-slate-500">Informe produtos e quantidades para o sistema calcular custo/lucro.</div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="sales-create-add-item-btn"
+                        className="btn-outline"
+                        disabled={createBusy}
+                        onClick={() => setCreateItems((prev) => [...prev, { productId: null, quantity: '1' }])}
+                      >
+                        <Plus className="h-4 w-4" />
+                        Adicionar
+                      </button>
+                    </div>
+
+                    <div className="mt-3 space-y-2">
+                      {createItems.map((it, idx) => (
+                        <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+                          <div className="sm:col-span-8">
+                            <label className="label" htmlFor={`sales-create-item-product-${idx}`}>Produto</label>
+                            <select
+                              id={`sales-create-item-product-${idx}`}
+                              data-testid={`sales-create-item-product-${idx}`}
+                              className="input"
+                              value={it.productId == null ? '' : String(it.productId)}
+                              onChange={(e) => {
+                                const v = e.target.value ? Number(e.target.value) : null
+                                setCreateItems((prev) => prev.map((p, i) => (i === idx ? { ...p, productId: v } : p)))
+                              }}
+                              disabled={createBusy}
+                            >
+                              <option value="">Selecione...</option>
+                              {products
+                                .slice()
+                                .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+                                .map((p) => (
+                                  <option key={p.id} value={String(p.id)}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="label" htmlFor={`sales-create-item-qty-${idx}`}>Qtd</label>
+                            <input
+                              id={`sales-create-item-qty-${idx}`}
+                              data-testid={`sales-create-item-qty-${idx}`}
+                              className="input"
+                              value={it.quantity}
+                              onChange={(e) => {
+                                const v = e.target.value
+                                setCreateItems((prev) => prev.map((p, i) => (i === idx ? { ...p, quantity: v } : p)))
+                              }}
+                              disabled={createBusy}
+                            />
+                          </div>
+                          <div className="sm:col-span-1 sm:flex sm:justify-end">
+                            <button
+                              type="button"
+                              data-testid={`sales-create-item-remove-${idx}`}
+                              className="inline-flex items-center justify-center rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+                              disabled={createBusy || createItems.length <= 1}
+                              onClick={() => setCreateItems((prev) => prev.filter((_, i) => i !== idx))}
+                              title="Remover item"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {createTab === 'observacoes' && (
+                  <div>
+                    <label className="label" htmlFor="sales-create-notes">Observação</label>
+                    <textarea
+                      id="sales-create-notes"
+                      name="notes"
+                      data-testid="sales-create-notes-input"
+                      className="input min-h-[96px] resize-y"
+                      placeholder="Ex.: pedido no balcão, pagamento via PIX..."
+                      value={createNotes}
+                      onChange={(e) => setCreateNotes(e.target.value)}
+                      disabled={createBusy}
+                    />
+                    <p className="mt-2 text-xs text-slate-500">
+                      Use o campo de data/hora na aba Venda para lançar vendas retroativas.
+                    </p>
+                  </div>
+                )}
+              </form>
+            </div>
+
+            <div className="border-t border-slate-200 bg-white px-6 py-4">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   data-testid="sales-create-cancel-btn"
                   type="button"
-                  className="btn-ghost"
+                  className="btn-ghost border border-slate-200"
                   onClick={closeCreate}
                   disabled={createBusy}
                 >
@@ -839,16 +1143,14 @@ export default function Sales() {
                   id="sales-create-submit-btn"
                   data-testid="sales-create-submit-btn"
                   type="submit"
+                  form="sales-create-form"
                   className="btn-primary"
                   disabled={createBusy}
                 >
+                  {!createBusy && <Plus className="h-4 w-4" />}
                   {createBusy ? 'Salvando...' : 'Salvar venda'}
                 </button>
               </div>
-            </form>
-
-            <div className="border-t border-slate-200 px-5 py-4 text-xs text-slate-500">
-              Use o campo de data/hora para lançar vendas retroativas.
             </div>
           </div>
         </div>

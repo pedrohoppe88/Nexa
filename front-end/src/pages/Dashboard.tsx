@@ -162,7 +162,7 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
-  { label: 'Financeiro', icon: Wallet, key: 'financeiro' },
+  { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]
@@ -177,9 +177,28 @@ export default function Dashboard() {
   const [animateIn, setAnimateIn] = useState(false)
 
   const [climaCity, setClimaCity] = useState('')
+  const [climaCityLoaded, setClimaCityLoaded] = useState(false)
   const [climaLoading, setClimaLoading] = useState(false)
   const [climaReply, setClimaReply] = useState<string | null>(null)
   const [climaError, setClimaError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!token || climaCityLoaded) return
+    fetch(`${apiBaseUrl()}/api/clients`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = (await res.json().catch(() => ({}))) as any
+        const clients = Array.isArray(data?.clients) ? data.clients : []
+        const city = clients.find((c: any) => c.city)?.city as string | undefined
+        if (city) setClimaCity(city)
+      })
+      .catch(() => {})
+      .finally(() => setClimaCityLoaded(true))
+  }, [token, climaCityLoaded])
 
   async function onClimaSubmit(e: FormEvent) {
     e.preventDefault()
