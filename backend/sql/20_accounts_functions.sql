@@ -72,6 +72,7 @@ BEGIN
 END;
 $f$;
 
+DROP FUNCTION IF EXISTS public.authenticate(text, text);
 CREATE OR REPLACE FUNCTION public.authenticate(p_email text, p_password text)
 RETURNS TABLE(account_id bigint, ok boolean)
 LANGUAGE plpgsql

@@ -399,6 +399,18 @@ def _is_valid_client_status(status: str) -> bool:
     return status in ("ativo", "inativo")
 
 
+def _valid_iso_date(value: str) -> bool:
+    if not value:
+        return True
+    if len(value) > 20 or "\x00" in value or _has_control_chars(value):
+        return False
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
 def _account_id_from_bearer(request: HttpRequest) -> int | None:
     auth = request.headers.get("Authorization") or ""
     token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
@@ -1525,6 +1537,21 @@ def _build_product_payload(data: dict) -> tuple[dict | None, str | None]:
     unit = str(data.get("unit") or "un").strip().lower()
     status = str(data.get("status") or "ativo").strip().lower()
 
+    # New fields
+    lot_number = str(data.get("lotNumber") or "").strip()
+    expiration_date = str(data.get("expirationDate") or "").strip()
+    origin = str(data.get("origin") or "").strip()
+    technical_spec = str(data.get("technicalSpec") or "").strip()
+    is_kit = bool(data.get("isKit", False))
+    images = data.get("images")
+    if not isinstance(images, list):
+        images = []
+    images = [str(img).strip() for img in images if img][:10] # limit to 10 images
+
+    variations = data.get("variations")
+    if not isinstance(variations, dict):
+        variations = {}
+
     if not _is_valid_product_name(name):
         return None, "invalid_payload"
     if not _is_valid_product_sku(sku_raw):
@@ -1540,12 +1567,47 @@ def _build_product_payload(data: dict) -> tuple[dict | None, str | None]:
     if not _is_valid_product_status(status):
         return None, "invalid_payload"
 
+    # New field validations
+    if lot_number and (len(lot_number) > 60 or _has_control_chars(lot_number)):
+        return None, "invalid_payload"
+    if expiration_date and not _valid_iso_date(expiration_date):
+        return None, "invalid_payload"
+    if origin and (len(origin) > 160 or _has_control_chars(origin)):
+        return None, "invalid_payload"
+    if technical_spec and (len(technical_spec) > 10000 or "\x00" in technical_spec):
+        return None, "invalid_payload"
+
     price_cents = _coerce_int_cents(data.get("priceCents"), field="priceCents")
     if price_cents is None:
         return None, "invalid_payload"
     cost_cents = _coerce_int_cents(data.get("costCents"), field="costCents")
     if cost_cents is None:
         return None, "invalid_payload"
+
+    # RN-011: todo produto deve ter preço de venda e custo estimado.
+    # Assumindo que "ter" significa ser maior que zero, ou pelo menos presente (já validado acima).
+    # Se quiser forçar > 0:
+    # if price_cents <= 0 or cost_cents <= 0:
+    #     return None, "invalid_payload"
+
+    promotional_price_cents = _coerce_int_cents(data.get("promotionalPriceCents"), field="promotionalPriceCents")
+    if promotional_price_cents is None:
+        promotional_price_cents = 0
+
+    # RN-014: o preço promocional não pode ser maior que o preço normal.
+    if promotional_price_cents > 0 and promotional_price_cents > price_cents:
+        return None, "invalid_payload"
+
+    weight_grams = data.get("weightGrams")
+    if weight_grams is not None:
+        try:
+            weight_grams = int(weight_grams)
+            if weight_grams < 0 or weight_grams > 1_000_000_000:
+                return None, "invalid_payload"
+        except (ValueError, TypeError):
+            return None, "invalid_payload"
+    else:
+        weight_grams = 0
 
     stock_quantity = _coerce_decimal_qty(data.get("stockQuantity"))
     if stock_quantity is None:
@@ -1567,6 +1629,15 @@ def _build_product_payload(data: dict) -> tuple[dict | None, str | None]:
             "stock_quantity": stock_quantity,
             "stock_min": stock_min,
             "status": status,
+            "promotional_price_cents": int(promotional_price_cents),
+            "weight_grams": int(weight_grams),
+            "variations": variations,
+            "lot_number": lot_number or None,
+            "expiration_date": expiration_date or None,
+            "origin": origin or None,
+            "technical_spec": technical_spec or None,
+            "images": images,
+            "is_kit": is_kit,
         },
         None,
     )
@@ -1669,6 +1740,7 @@ def openapi_schema_view(_: HttpRequest) -> JsonResponse:
             {"name": "Privacy"},
             {"name": "Clients"},
             {"name": "Purchases"},
+            {"name": "Products"},
             {"name": "Sales"},
             {"name": "Dashboard"},
         ],
@@ -1850,6 +1922,77 @@ def openapi_schema_view(_: HttpRequest) -> JsonResponse:
                         "clients": {"type": "array", "items": {"$ref": "#/components/schemas/Client"}}
                     },
                     "required": ["clients"],
+                    "additionalProperties": False,
+                },
+                "Product": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "name": {"type": "string"},
+                        "sku": {"type": ["string", "null"]},
+                        "barcode": {"type": ["string", "null"]},
+                        "description": {"type": ["string", "null"]},
+                        "category": {"type": ["string", "null"]},
+                        "unit": {"type": "string"},
+                        "priceCents": {"type": "integer"},
+                        "costCents": {"type": "integer"},
+                        "marginCents": {"type": "integer"},
+                        "marginPercentage": {"type": "number"},
+                        "stockQuantity": {"type": "number"},
+                        "stockMin": {"type": "number"},
+                        "status": {"type": "string"},
+                        "promotionalPriceCents": {"type": "integer"},
+                        "weightGrams": {"type": "integer"},
+                        "variations": {"type": "object"},
+                        "lotNumber": {"type": ["string", "null"]},
+                        "expirationDate": {"type": ["string", "null"], "format": "date"},
+                        "origin": {"type": ["string", "null"]},
+                        "technicalSpec": {"type": ["string", "null"]},
+                        "images": {"type": "array", "items": {"type": "string"}},
+                        "isKit": {"type": "boolean"},
+                        "createdAt": {"type": ["string", "null"], "format": "date-time"},
+                        "updatedAt": {"type": ["string", "null"], "format": "date-time"},
+                    },
+                    "required": ["id", "name", "unit", "priceCents", "costCents", "status"],
+                    "additionalProperties": True,
+                },
+                "ProductsResponse": {
+                    "type": "object",
+                    "properties": {
+                        "products": {"type": "array", "items": {"$ref": "#/components/schemas/Product"}}
+                    },
+                    "required": ["products"],
+                    "additionalProperties": False,
+                },
+                "ProductResponse": {
+                    "type": "object",
+                    "properties": {"product": {"$ref": "#/components/schemas/Product"}},
+                    "required": ["product"],
+                    "additionalProperties": False,
+                },
+                "ProductUpsertRequest": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "sku": {"type": "string"},
+                        "barcode": {"type": "string"},
+                        "description": {"type": "string"},
+                        "category": {"type": "string"},
+                        "unit": {"type": "string"},
+                        "priceCents": {"type": "integer"},
+                        "costCents": {"type": "integer"},
+                        "stockQuantity": {"type": "number"},
+                        "stockMin": {"type": "number"},
+                        "status": {"type": "string"},
+                        "promotionalPriceCents": {"type": "integer"},
+                        "weightGrams": {"type": "integer"},
+                        "lotNumber": {"type": "string"},
+                        "expirationDate": {"type": "string", "format": "date"},
+                        "origin": {"type": "string"},
+                        "technicalSpec": {"type": "string"},
+                        "isKit": {"type": "boolean"},
+                    },
+                    "required": ["name", "unit", "priceCents", "costCents", "status"],
                     "additionalProperties": False,
                 },
                 "ClientResponse": {
@@ -2254,6 +2397,192 @@ def openapi_schema_view(_: HttpRequest) -> JsonResponse:
                         },
                     },
                 }
+            },
+            "/api/products": {
+                "get": {
+                    "tags": ["Products"],
+                    "summary": "List products",
+                    "security": [{"bearerAuth": []}],
+                    "responses": {
+                        "200": {
+                            "description": "OK",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ProductsResponse"}}
+                            },
+                        },
+                        "401": {
+                            "description": "Unauthorized",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "503": {
+                            "description": "Service unavailable",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                    },
+                },
+                "post": {
+                    "tags": ["Products"],
+                    "summary": "Create product",
+                    "security": [{"bearerAuth": []}],
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ProductUpsertRequest"}
+                            }
+                        },
+                    },
+                    "responses": {
+                        "201": {
+                            "description": "Created",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ProductResponse"}}
+                            },
+                        },
+                        "400": {
+                            "description": "Invalid payload",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "401": {
+                            "description": "Unauthorized",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "409": {
+                            "description": "SKU or Barcode exists",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "503": {
+                            "description": "Service unavailable",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                    },
+                },
+            },
+            "/api/products/{id}": {
+                "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                "get": {
+                    "tags": ["Products"],
+                    "summary": "Get product",
+                    "security": [{"bearerAuth": []}],
+                    "responses": {
+                        "200": {
+                            "description": "OK",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ProductResponse"}}
+                            },
+                        },
+                        "401": {
+                            "description": "Unauthorized",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "404": {
+                            "description": "Not found",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "503": {
+                            "description": "Service unavailable",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                    },
+                },
+                "put": {
+                    "tags": ["Products"],
+                    "summary": "Update product",
+                    "security": [{"bearerAuth": []}],
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ProductUpsertRequest"}
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "OK",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ProductResponse"}}
+                            },
+                        },
+                        "400": {
+                            "description": "Invalid payload",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "401": {
+                            "description": "Unauthorized",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "404": {
+                            "description": "Not found",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "409": {
+                            "description": "SKU or Barcode exists",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "503": {
+                            "description": "Service unavailable",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                    },
+                },
+                "delete": {
+                    "tags": ["Products"],
+                    "summary": "Delete product",
+                    "security": [{"bearerAuth": []}],
+                    "responses": {
+                        "200": {
+                            "description": "OK",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OkResponse"}}},
+                        },
+                        "401": {
+                            "description": "Unauthorized",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "404": {
+                            "description": "Not found",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                        "503": {
+                            "description": "Service unavailable",
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+                            },
+                        },
+                    },
+                },
             },
             "/api/clients": {
                 "get": {
