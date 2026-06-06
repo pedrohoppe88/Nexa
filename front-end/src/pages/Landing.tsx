@@ -316,13 +316,16 @@ function ParaQuem() {
         <div className="mt-14 grid gap-6 md:grid-cols-3">
           {items.map(({ icon: Icon, title, desc, bullets, highlight }) => {
             const accentTitle = title === 'Produtores rurais' || title === 'Indústria e beneficiamento'
+            const accentCard = accentTitle && !highlight
             return (
               <div
                 key={title}
                 className={
                   highlight
                     ? 'relative rounded-3xl bg-gradient-to-br from-agro-700 via-agro-800 to-agro-900 p-7 text-white shadow-2xl shadow-agro-900/30'
-                    : 'rounded-3xl border border-slate-200 bg-white p-7 transition hover:-translate-y-1 hover:border-agro-200 hover:shadow-leaf'
+                    : accentCard
+                      ? 'relative rounded-3xl bg-gradient-to-br from-earth-700 via-earth-800 to-earth-900 p-7 text-white shadow-2xl shadow-earth-900/25'
+                      : 'rounded-3xl border border-slate-200 bg-white p-7 transition hover:-translate-y-1 hover:border-agro-200 hover:shadow-leaf'
                 }
               >
                 {highlight && (
@@ -334,7 +337,9 @@ function ParaQuem() {
                   className={
                     highlight
                       ? 'flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white'
-                      : 'flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700'
+                      : accentCard
+                        ? 'flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white'
+                        : 'flex h-12 w-12 items-center justify-center rounded-xl bg-agro-50 text-agro-700'
                   }
                 >
                   <Icon className="h-6 w-6" />
@@ -343,20 +348,24 @@ function ParaQuem() {
                   className={
                     highlight
                       ? 'mt-5 text-xl font-bold text-white'
-                      : `mt-5 text-xl font-bold ${accentTitle ? 'text-earth-800' : 'text-slate-900'}`
+                      : accentCard
+                        ? 'mt-5 text-xl font-bold text-white'
+                        : `mt-5 text-xl font-bold ${accentTitle ? 'text-earth-800' : 'text-slate-900'}`
                   }
                 >
-                  {accentTitle ? (
+                  {accentCard ? title : accentTitle ? (
                     <span className="inline-flex items-center rounded-lg bg-earth-50 px-2 py-1 ring-1 ring-earth-200">
                       {title}
                     </span>
-                  ) : (
-                    title
-                  )}
+                  ) : title}
                 </h3>
                 <p
                   className={
-                    highlight ? 'mt-2 text-sm text-agro-50/90' : 'mt-2 text-sm text-slate-600'
+                    highlight
+                      ? 'mt-2 text-sm text-agro-50/90'
+                      : accentCard
+                        ? 'mt-2 text-sm text-earth-50/90'
+                        : 'mt-2 text-sm text-slate-600'
                   }
                 >
                   {desc}
@@ -368,14 +377,18 @@ function ParaQuem() {
                       className={
                         highlight
                           ? 'flex items-center gap-2 text-sm font-medium text-white'
-                          : 'flex items-center gap-2 text-sm text-slate-700'
+                          : accentCard
+                            ? 'flex items-center gap-2 text-sm font-medium text-white'
+                            : 'flex items-center gap-2 text-sm text-slate-700'
                       }
                     >
                       <CheckCircle2
                         className={
                           highlight
                             ? 'h-4 w-4 flex-shrink-0 text-agro-300'
-                            : 'h-4 w-4 flex-shrink-0 text-agro-600'
+                            : accentCard
+                              ? 'h-4 w-4 flex-shrink-0 text-earth-200'
+                              : 'h-4 w-4 flex-shrink-0 text-agro-600'
                         }
                       />
                       {b}
@@ -477,6 +490,47 @@ function Plataforma() {
   }
 
   const styleFor = (tone: string) => toneStyles[tone] || toneStyles.agro
+  const filledFor = (tone: string) => {
+    switch (tone) {
+      case 'earth':
+        return {
+          card: 'border-earth-800 bg-gradient-to-br from-earth-700 via-earth-800 to-earth-900 shadow-earth-900/25',
+          bar: 'bg-earth-200',
+          desc: 'text-earth-50/90',
+        }
+      case 'amber':
+        return {
+          card: 'border-amber-800 bg-gradient-to-br from-amber-600 via-amber-700 to-amber-900 shadow-amber-900/20',
+          bar: 'bg-amber-200',
+          desc: 'text-amber-50/90',
+        }
+      case 'emerald':
+        return {
+          card: 'border-emerald-800 bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 shadow-emerald-900/20',
+          bar: 'bg-emerald-200',
+          desc: 'text-emerald-50/90',
+        }
+      case 'sky':
+        return {
+          card: 'border-sky-800 bg-gradient-to-br from-sky-600 via-sky-700 to-sky-900 shadow-sky-900/20',
+          bar: 'bg-sky-200',
+          desc: 'text-sky-50/90',
+        }
+      case 'slate':
+        return {
+          card: 'border-slate-800 bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 shadow-slate-950/20',
+          bar: 'bg-slate-200',
+          desc: 'text-slate-100/80',
+        }
+      case 'agro':
+      default:
+        return {
+          card: 'border-agro-800 bg-gradient-to-br from-agro-600 via-agro-700 to-agro-900 shadow-agro-900/20',
+          bar: 'bg-agro-200',
+          desc: 'text-agro-50/90',
+        }
+    }
+  }
 
   return (
     <section id="recursos" className="bg-slate-50 py-24">
@@ -567,18 +621,20 @@ function Plataforma() {
         {/* Feature grid */}
         <div className="mt-20 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {features.map(({ icon: Icon, title, desc, tone }) => {
-            const s = styleFor(tone)
+            const f = filledFor(tone)
             return (
             <div
               key={title}
-              className={`group rounded-2xl border border-slate-200 bg-white p-6 transition ${s.cardHover}`}
+              className={`group rounded-2xl border p-6 text-white shadow-2xl transition hover:-translate-y-1 ${f.card}`}
             >
-              <div className={`h-1 w-10 rounded-full ${s.bar}`} />
-              <div className={`mt-4 flex h-12 w-12 items-center justify-center rounded-xl transition ${s.iconWrap} ${s.iconHover}`}>
+              <div className={`h-1 w-10 rounded-full ${f.bar}`} />
+              <div
+                className="mt-4 flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/10 transition group-hover:bg-white/20"
+              >
                 <Icon className="h-6 w-6" />
               </div>
-              <h3 className="mt-5 text-base font-bold text-slate-900">{title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{desc}</p>
+              <h3 className="mt-5 text-base font-bold text-white">{title}</h3>
+              <p className={`mt-1.5 text-sm leading-relaxed ${f.desc}`}>{desc}</p>
             </div>
             )
           })}
