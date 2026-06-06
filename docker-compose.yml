@@ -1,6 +1,6 @@
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: postgres:16
     container_name: nexa-postgres
     ports:
       - "65091:5432"
@@ -48,7 +48,7 @@ services:
   # PRODUCT SERVICE (Independent Microservice)
   product-service:
     build:
-      context: ./services/products/backend
+      context: ./services/products
       dockerfile: Dockerfile
     container_name: nexa-product-service
     env_file:
@@ -60,7 +60,7 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - ./services/products/backend:/app
+      - ./services/products:/app
 
   front-end:
     build:
@@ -97,25 +97,6 @@ services:
       - ./whatsapp:/app
       - nexa_whatsapp_auth:/app/auth_state
       - /app/node_modules
-
-  ai-service:
-    build:
-      context: ./ai_service
-      dockerfile: Dockerfile
-    container_name: nexa-ai-service
-    env_file:
-      - ./.env
-    environment:
-      POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
-    command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
-    ports:
-      - "8001:8001"
-    depends_on:
-      - db
-      - core-service
-    volumes:
-      - ./ai_service:/app
 
 volumes:
   nexa_postgres_data:

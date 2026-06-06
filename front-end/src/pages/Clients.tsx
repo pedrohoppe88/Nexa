@@ -1296,62 +1296,65 @@ export default function Clients() {
           aria-labelledby="clients-form-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
-          <div className="w-full max-w-5xl max-h-[85vh] overflow-hidden rounded-2xl bg-white p-6 shadow-soft">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  id="clients-form-modal-title"
-                  data-testid="clients-form-modal-title"
-                  className="text-lg font-bold text-slate-900"
+          <div className="flex w-full max-w-5xl max-h-[85vh] flex-col overflow-hidden rounded-2xl bg-white shadow-soft">
+            <div className="p-6 pb-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2
+                    id="clients-form-modal-title"
+                    data-testid="clients-form-modal-title"
+                    className="text-lg font-bold text-slate-900"
+                  >
+                    {isEditing ? 'Editar cliente' : 'Novo cliente'}
+                  </h2>
+                  <p className="text-sm text-slate-500">
+                    {isEditing ? 'Atualize os dados do cliente.' : 'Cadastre um novo cliente.'}
+                  </p>
+                </div>
+                <button
+                  data-testid="clients-form-modal-close-btn"
+                  type="button"
+                  className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+                  onClick={closeModal}
                 >
-                  {isEditing ? 'Editar cliente' : 'Novo cliente'}
-                </h2>
-                <p className="text-sm text-slate-500">
-                  {isEditing ? 'Atualize os dados do cliente.' : 'Cadastre um novo cliente.'}
-                </p>
+                  <X className="h-5 w-5" />
+                </button>
               </div>
-              <button
-                data-testid="clients-form-modal-close-btn"
-                type="button"
-                className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
-                onClick={closeModal}
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
 
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div
-                data-testid="clients-form-tabs"
-                role="tablist"
-                className="inline-flex rounded-xl bg-slate-100 p-1"
-              >
-                <button
-                  data-testid="clients-form-tab-pessoais"
-                  data-active={modalTab === 'pessoais'}
-                  role="tab"
-                  type="button"
-                  className={`rounded-lg px-4 py-2 text-sm font-semibold ${
-                    modalTab === 'pessoais'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                  onClick={() => setModalTab('pessoais')}
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  data-testid="clients-form-tabs"
+                  role="tablist"
+                  className="inline-flex rounded-xl bg-slate-100 p-1"
                 >
-                  Dados pessoais
-                </button>
-                <button
-                  data-testid="clients-form-tab-endereco"
-                  data-active={modalTab === 'endereco'}
-                  role="tab"
-                  type="button"
-                  className={`rounded-lg px-4 py-2 text-sm font-semibold ${
-                    modalTab === 'endereco' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                  onClick={() => setModalTab('endereco')}
-                >
-                  Endereço
-                </button>
+                  <button
+                    data-testid="clients-form-tab-pessoais"
+                    data-active={modalTab === 'pessoais'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      modalTab === 'pessoais'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setModalTab('pessoais')}
+                  >
+                    Dados pessoais
+                  </button>
+                  <button
+                    data-testid="clients-form-tab-endereco"
+                    data-active={modalTab === 'endereco'}
+                    role="tab"
+                    type="button"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                      modalTab === 'endereco'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => setModalTab('endereco')}
+                  >
+                    Endereço
+                  </button>
                   {isEditing && (
                     <>
                       <button
@@ -1384,11 +1387,11 @@ export default function Clients() {
                       </button>
                     </>
                   )}
-
+                </div>
               </div>
             </div>
 
-            <div className="mt-4 max-h-[70vh] overflow-y-auto pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6 pr-5">
               {modalTab === 'interacoes' ? (
                 <div className="space-y-4">
                   {!isEditing || !editingClient ? (
@@ -1546,24 +1549,6 @@ export default function Clients() {
                     </div>
                   )}
 
-                  <div className="flex justify-end gap-2">
-                    <button
-                      data-testid="clients-form-interactions-back-btn"
-                      type="button"
-                      className="btn-ghost border border-slate-200"
-                      onClick={() => setModalTab('pessoais')}
-                    >
-                      Voltar
-                    </button>
-                    <button
-                      data-testid="clients-form-interactions-close-btn"
-                      type="button"
-                      className="btn-primary"
-                      onClick={closeModal}
-                    >
-                      Fechar
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <form
@@ -1925,28 +1910,52 @@ export default function Clients() {
                       {formError}
                     </div>
                   )}
-
-                  <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <button
-                      data-testid="clients-form-cancel-btn"
-                      type="button"
-                      className="btn-ghost border border-slate-200"
-                      onClick={closeModal}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      id="clients-form-submit-btn"
-                      data-testid="clients-form-submit-btn"
-                      type="submit"
-                      className="btn-primary"
-                      disabled={!canSave}
-                    >
-                      {!isEditing && <Plus className="h-4 w-4" />}
-                      {isEditing ? 'Salvar alterações' : 'Criar cliente'}
-                    </button>
-                  </div>
                 </form>
+              )}
+            </div>
+
+            <div className="border-t border-slate-200 bg-white px-6 py-4">
+              {modalTab === 'interacoes' ? (
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    data-testid="clients-form-interactions-back-btn"
+                    type="button"
+                    className="btn-ghost border border-slate-200"
+                    onClick={() => setModalTab('pessoais')}
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    data-testid="clients-form-interactions-close-btn"
+                    type="button"
+                    className="btn-primary"
+                    onClick={closeModal}
+                  >
+                    Fechar
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    data-testid="clients-form-cancel-btn"
+                    type="button"
+                    className="btn-ghost border border-slate-200"
+                    onClick={closeModal}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    id="clients-form-submit-btn"
+                    data-testid="clients-form-submit-btn"
+                    type="submit"
+                    form="clients-form"
+                    className="btn-primary"
+                    disabled={!canSave}
+                  >
+                    {!isEditing && <Plus className="h-4 w-4" />}
+                    {isEditing ? 'Salvar alterações' : 'Criar cliente'}
+                  </button>
+                </div>
               )}
             </div>
           </div>

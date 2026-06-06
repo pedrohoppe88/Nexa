@@ -121,8 +121,6 @@ AUTH_COOKIE_SAMESITE = os.environ.get("AUTH_COOKIE_SAMESITE", "Lax")
 WHATSAPP_SHARED_SECRET = os.environ.get("WHATSAPP_SHARED_SECRET", "")
 WHATSAPP_BAILEYS_BASE_URL = os.environ.get("WHATSAPP_BAILEYS_BASE_URL", "http://localhost:3001")
 WHATSAPP_DEFAULT_ACCOUNT_ID = int(os.environ.get("WHATSAPP_DEFAULT_ACCOUNT_ID", "1"))
-WHATSAPP_USE_AI = _env_bool("WHATSAPP_USE_AI", default=False)
-AI_SERVICE_BASE_URL = os.environ.get("AI_SERVICE_BASE_URL", "http://ai-service:8001").strip()
 
 AUTH_LOGIN_MAX_ATTEMPTS = int(os.environ.get("AUTH_LOGIN_MAX_ATTEMPTS", "5"))
 AUTH_LOGIN_LOCK_MINUTES = int(os.environ.get("AUTH_LOGIN_LOCK_MINUTES", "15"))
