@@ -11,9 +11,10 @@ Esta pasta foi estruturada em tópicos focados para facilitar a manutenção e a
 Explore os tópicos detalhados clicando nos links abaixo:
 
 1. **[Configuração e Execução do Ambiente](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/setup.md)**: Configuração de variáveis de ambiente (`.env`), inicialização do Docker e monitoramento de logs.
-2. **[Arquitetura do Agente de IA](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/agent-architecture.md)**: Integração com LangChain, lógica de fallback dinâmico entre Groq (Llama 3.1) e OpenAI, custom tools e monitoramento de traces no Langfuse.
-3. **[Integração com pgvector](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/database-pgvector.md)**: Ativação da extensão de busca vetorial no PostgreSQL, sugestão de schema de banco de dados e exemplos de busca de similaridade semântica (RAG).
-4. **[Referência dos Endpoints da API](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/api-endpoints.md)**: Documentação das rotas HTTP do FastAPI, payloads em formato JSON e comandos cURL para testes rápidos no terminal.
+2. **[Arquitetura do Agente de IA](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/agent-architecture.md)**: Integração com LangChain, lógica de fallback dinâmico entre Groq (Llama 3.3) e OpenAI, monitoramento de traces no Langfuse.
+3. **[Ferramentas do Agente (Agent Tools)](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/agent-tools.md)**: Descrição detalhada de cada ferramenta ativa do agente (`get_product_stock`, `search_semantic_catalog`) e guia de como adicionar novas ferramentas.
+4. **[Integração com pgvector](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/database-pgvector.md)**: Ativação da extensão de busca vetorial no PostgreSQL, sugestão de schema de banco de dados e exemplos de busca de similaridade semântica (RAG).
+5. **[Referência dos Endpoints da API](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/api-endpoints.md)**: Documentação das rotas HTTP do FastAPI, payloads em formato JSON e comandos cURL para testes rápidos no terminal.
 
 ---
 
