@@ -23,6 +23,8 @@
 | 12 | [Vendas & Dashboard](./12-sales-dashboard.md) | Listagem unificada de vendas e KPIs do mês |
 | 13 | [WhatsApp (Baileys)](./13-whatsapp.md) | Microserviço Node, integração HMAC, registro de compras por mensagem |
 | 14 | [Produtos](./14-products.md) | CRUD de produtos com SKU/barcode únicos por conta, estoque e categoria |
+| 15 | [Inventário](./15-inventory.md) | Gestão de estoque, lotes, FEFO, movimentações e alertas |
+| ai | [IA / Agente](./ai/README.md) | Agente conversacional com LangChain, Groq/OpenAI, RAG semântico |
 
 ---
 
@@ -58,8 +60,11 @@ Nexa-Solution/
 ├── gateway/                  # API gateway (Nginx) — roteia /api/* para os serviços
 │   └── nginx.conf
 ├── services/                 # microserviços Django
-│   ├── core/                 # auth, privacy, clients, sales, dashboard, whatsapp proxy, docs
-│   └── products/             # products (CRUD)
+│   ├── auth/                 # identidade: login, registro, JWT, refresh
+│   ├── clients/              # gestão de clientes e CRM
+│   ├── products/             # catálogo de produtos (CRUD)
+│   ├── inventory/            # estoque, lotes, FEFO, alertas
+│   └── core/                 # vendas, dashboard, WhatsApp proxy, docs
 ├── front-end/                # SPA React + Vite + Tailwind
 │   └── Dockerfile
 ├── whatsapp/                 # microserviço Node (Baileys)
@@ -67,6 +72,7 @@ Nexa-Solution/
 │   ├── auth_state/           # SECRETO — sessão WA pareada (não commitado)
 │   ├── package.json
 │   └── Dockerfile
+├── ai_service/               # microserviço Python (FastAPI + LangChain + RAG)
 ├── DOCS/                     # esta documentação
 ├── docker-compose.yml        # db + gateway + services + front-end + whatsapp
 ├── .env                      # variáveis (não commitado)
@@ -89,3 +95,8 @@ Nexa-Solution/
 | 2026-05-28 | 3.5.0  | Documenta módulo Produtos: `GET/POST /api/products`, `GET/PUT/DELETE /api/products/:id`, tabela `public.products`, SKU/barcode únicos por conta, página `/produtos` |
 | 2026-06-06 | 3.6.0  | Arquitetura: adiciona gateway Nginx e separa APIs em microserviços (`services/core` e `services/products`) mantendo o mesmo contrato `/api/*` |
 | 2026-06-06 | 3.6.1  | UI: tema padrão migra para verde (paleta `agro`) e ajustes visuais no fluxo de autenticação (login/registro) |
+| 2026-06-06 | 3.7.0  | Arquitetura: isola `auth-service` e `clients-service` como microserviços independentes; gateway com trailing slash flexível |
+| 2026-06-06 | 3.8.0  | Novo microserviço `inventory-service`: gestão de estoque com lotes, FEFO, movimentações, alertas e motivos de perda customizados |
+| 2026-06-06 | 3.8.1  | Landing page com cards por cor, modal de novo cliente responsivo, destaque de cadeia produtiva |
+| 2026-06-06 | 3.8.2  | IA: busca semântica local com sentence-transformers (RAG), documentação de agent tools |
+| 2026-06-06 | 3.9.0  | Docs: sincronização completa — cria `15-inventory.md`, atualiza diagrama, índice, estrutura, modelos de dados e referência de API |

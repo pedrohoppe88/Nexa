@@ -564,6 +564,43 @@ Substituição completa. Mesmo payload do `POST` (sem `PATCH` parcial).
 
 ---
 
+## Inventory
+
+> Detalhes do módulo em [15-inventory.md](./15-inventory.md). Todas as rotas exigem `Authorization: Bearer <accessToken>`; multi-tenant por `account_id` extraído do JWT.
+
+### `POST /api/inventory/movements`
+
+Registra movimentação de estoque (entrada, saída, perda, ajuste, devolução). Detalhes de payload e regras de negócio em [15-inventory.md](./15-inventory.md#post-apiinventorymovements).
+
+**Response — 201 Created**: `{ "ok": true }`
+**Erros**: `400`, `401`.
+
+### `GET /api/inventory/movements`
+
+Lista movimentações. Filtros opcionais: `?type=entrada&productId=7`.
+
+### `GET /api/inventory/stock`
+
+Resumo de estoque consolidado por produto. Filtro: `?includeInactive=false`.
+
+### `POST /api/inventory/loss-reasons`
+
+Cria motivo de perda customizado. Body: `{ "name": "Oxidou", "description": "..." }`.
+
+### `GET /api/inventory/loss-reasons`
+
+Lista motivos de perda. Filtro: `?onlyActive=true`.
+
+### `DELETE /api/inventory/loss-reasons/:id`
+
+Remove motivo de perda.
+
+### `GET /api/inventory/products/:productId/batches`
+
+Lista lotes do produto em ordem FEFO (validade mais próxima primeiro).
+
+---
+
 ## Sales
 
 ### `GET /api/sales`

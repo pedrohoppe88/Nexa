@@ -67,6 +67,8 @@ Em vez de `manage.py migrate` para o schema de domínio, usamos um bootstrap ded
      2. `10_accounts.sql`
      3. `20_accounts_functions.sql`
      4. `30_clients.sql`
+     5. `40_products.sql`
+     6. `50_inventory.sql` (lotes, movimentações, alertas, motivos de perda)
 3. Os SQLs usam `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` / `CREATE OR REPLACE FUNCTION` — seguros para rodar a cada boot.
 
 > **Implicação**: alterações de schema vão em **novos `ALTER TABLE IF NOT EXISTS`** dentro do SQL apropriado, ou em um novo arquivo numerado adicionado à lista de `ensure_schema()`. Não usar `manage.py makemigrations` para essas tabelas.
@@ -117,8 +119,8 @@ Detalhes em [11-clients.md](./11-clients.md).
 ┌──────────────────────────────────┐
 │ Front-end (React, Vite)          │
 │ container: nexa-front-end:5173   │
-│ rotas: /dashboard /clientes      │
-│        /vendas /whatsapp         │
+│ rotas: / /dashboard /clientes    │
+│   /vendas /produtos /whatsapp    │
 └────────────────┬─────────────────┘
                  │ HTTP/JSON  (cookie nexa_refresh em /api/auth)
                  ▼
@@ -126,42 +128,29 @@ Detalhes em [11-clients.md](./11-clients.md).
 │ Gateway (Nginx)                  │
 │ container: nexa-gateway:80       │
 │ expõe: http://localhost:8000     │
-│ roteia /api/*                    │
-└───────────────┬──────────────────┘
-                │
-     ┌──────────┴──────────┐
-     ▼                     ▼
-┌──────────────────────────────────┐         ┌──────────────────────────────────┐
-│ Core Service (Django)            │  HMAC   │ Baileys (microserviço Node)      │
-│ container: nexa-core-service     │◄───────►│ container: nexa-whatsapp:3001    │
-│ auth/clients/sales/dashboard     │  ↑↓     │ Express + @whiskeysockets/baileys│
-│ docs (/api/schema, /api/docs)    │ X-Nexa- │ Volume: nexa_whatsapp_auth →     │
-│ whatsapp proxy (/api/whatsapp)   │ Signa-  │   /app/auth_state (SECRETO)      │
-└────────────────┬─────────────────┘ ture    └────────────────┬─────────────────┘
-                 │                                            │
-                 │                                            ▼
-                 │                                  ┌───────────────────────────┐
-                 │                                  │ API Oficial do WhatsApp   │
-                 │                                  │ (servidores da Meta)      │
-                 │                                  └───────────────────────────┘
-                 │
-                 ▼
-┌──────────────────────────────────┐
-│ Product Service (Django)         │
-│ container: nexa-product-service  │
-│ /api/products/*                  │
-└────────────────┬─────────────────┘
-                 │
-                 ▼
-┌──────────────────────────────────┐
-│ PostgreSQL 16                    │
-│ container: nexa-postgres         │
-│ accounts, refresh_tokens,        │
-│ login_throttles,                 │
-│ clients, client_purchases        │
-│ pgcrypto: bcrypt, AES-256        │
-│ citext: e-mails case-insensitive │
-└──────────────────────────────────┘
+│ roteia /api/* → microserviços    │
+└──────────┬───────────────────────┘
+           │
+     ┌─────┼─────────┬──────────────┬──────────────┐
+     ▼     ▼         ▼              ▼              ▼
+┌────────┐┌─────────┐┌────────────┐┌────────────┐┌────────────┐
+│Auth    ││Clients  ││Products    ││Inventory   ││Core        │
+│Service ││Service  ││Service     ││Service     ││Service     │
+│        ││         ││            ││            ││            │
+│/auth/* ││/clients ││/products/* ││/inventory  ││/sales      │
+│        ││  /*     ││            ││  /*        ││/dashboard  │
+│        ││         ││            ││            ││/whatsapp/* │
+│        ││         ││            ││            ││/docs       │
+└────────┘└─────────┘└────────────┘└────────────┘└─────┬──────┘
+     │         │           │             │             │
+     └─────────┴───────────┴─────────────┴─────────────┘
+                           │                     HMAC
+                           ▼                     ↕
+              ┌──────────────────────┐   ┌──────────────────────┐
+              │ PostgreSQL 16        │   │ Baileys (Node)       │
+              │ nexa-postgres:5432   │   │ nexa-whatsapp:3001   │
+              │ pgcrypto, citext     │   │ Express + Baileys    │
+              └──────────────────────┘   └──────────────────────┘
 ```
 
 ## Redundância de docs

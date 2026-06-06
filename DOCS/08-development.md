@@ -25,8 +25,9 @@ docker compose up -d --build
 | **Auth** | `./services/auth` | 8000 | `/api/auth/*` |
 | **Clients** | `./services/clients` | 8000 | `/api/clients/*` |
 | **Products** | `./services/products` | 8000 | `/api/products/*` |
-| **Core** | `./services/core` | 8000 | `/api/sales`, `/api/dashboard`, etc. |
-| **WhatsApp**| `./whatsapp` | 3001 | `/api/whatsapp/*` |
+| **Inventory** | `./services/inventory` | 8000 | `/api/inventory/*` |
+| **Core** | `./services/core` | 8000 | `/api/sales`, `/api/dashboard`, `/api/whatsapp/*`, `/api/docs` |
+| **WhatsApp**| `./whatsapp` | 3001 | (interno, acessado via Core) |
 | **Front-end**| `./front-end` | 5173 | (Direto no 5173) |
 
 ---
@@ -69,8 +70,11 @@ gateway/
 └── nginx.conf                    # roteamento /api/* → serviços
 
 services/
-├── core/                         # auth, clients, sales, dashboard, whatsapp proxy, docs
-└── products/                     # products (CRUD)
+├── auth/                         # login, registro, JWT, refresh
+├── clients/                      # gestão de clientes e CRM
+├── products/                     # catálogo de produtos (CRUD)
+├── inventory/                    # estoque, lotes, FEFO, alertas
+└── core/                         # vendas, dashboard, whatsapp proxy, docs
 
 front-end/
 ├── Dockerfile
@@ -86,6 +90,7 @@ front-end/
     │   ├── ErrorBoundary.tsx     # captura erros de render → tela 500
     │   ├── ProtectedRoute.tsx
     │   └── Logo.tsx
+    ├── pages/Landing.tsx         # landing page pública (/)
     ├── pages/Login.tsx
     ├── pages/Register.tsx
     ├── pages/Dashboard.tsx       # GET /api/dashboard/summary

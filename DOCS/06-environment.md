@@ -113,6 +113,14 @@ LOG_LEVEL=INFO
 | `WHATSAPP_DJANGO_INBOUND_URL`         | ⚠️     | `http://localhost:8000/api/whatsapp/inbound` | Usada **pelo microserviço Node** para fazer callback ao Django. No compose: `http://backend:8000/api/whatsapp/inbound` |
 | `WHATSAPP_PORT`                       | ❌     | `3001`                                    | Porta do microserviço |
 | `WHATSAPP_AUTH_STATE_DIR`             | ❌     | `./auth_state`                            | Diretório que o Baileys usa para guardar credenciais. **No compose, mapeado para volume nomeado `nexa_whatsapp_auth`** |
+| **IA / Agente (ai_service)** | | | |
+| `WHATSAPP_USE_AI`                     | ❌     | `false`                                   | Quando `true`, mensagens WhatsApp inbound são encaminhadas ao agente IA |
+| `AI_SERVICE_BASE_URL`                 | ❌     | `http://localhost:8001`                   | URL do microserviço FastAPI de IA |
+| `GROQ_API_KEY`                        | ⚠️     | vazio                                     | API key do Groq (LLM principal do agente) |
+| `OPENAI_API_KEY`                      | ❌     | vazio                                     | API key OpenAI (fallback / embeddings) |
+| `LANGFUSE_PUBLIC_KEY`                 | ❌     | vazio                                     | Tracing de LLM via Langfuse |
+| `LANGFUSE_SECRET_KEY`                 | ❌     | vazio                                     | |
+| `LANGFUSE_HOST`                       | ❌     | vazio                                     | URL da instância Langfuse |
 
 > **⚠️ "Obrigatória" no sentido prático**: o código tem default funcional, mas você certamente quer trocar em qualquer ambiente que não seja localhost.
 
