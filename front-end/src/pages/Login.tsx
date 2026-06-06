@@ -78,7 +78,7 @@ export default function Login() {
             <a
               id="login-forgot-link"
               data-testid="login-forgot-link"
-              className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+              className="text-xs font-semibold text-agro-600 hover:text-agro-700"
               href="#"
             >
               Esqueceu a senha?
@@ -119,7 +119,7 @@ export default function Login() {
             name="remember"
             data-testid="login-remember-checkbox"
             type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            className="h-4 w-4 rounded border-slate-300 text-agro-600 focus:ring-agro-500"
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
@@ -194,7 +194,7 @@ export default function Login() {
           <Link
             to="/register"
             data-testid="login-register-link"
-            className="font-semibold text-brand-600 hover:text-brand-700"
+            className="font-semibold text-agro-600 hover:text-agro-700"
           >
             Cadastre sua empresa
           </Link>

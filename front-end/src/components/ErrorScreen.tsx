@@ -33,7 +33,7 @@ export default function ErrorScreen({ code = null, title, subtitle, actions, foo
 
         <h1
           data-testid="error-screen-title"
-          className="text-center text-2xl font-extrabold tracking-tight text-brand-700 sm:text-3xl"
+          className="text-center text-2xl font-extrabold tracking-tight text-agro-700 sm:text-3xl"
         >
           {title}
         </h1>
