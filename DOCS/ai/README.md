@@ -13,9 +13,9 @@ graph TD
     WhatsApp[Cliente / WhatsApp] -->|Envia Mensagem| NodeBot[Serviço WhatsApp / Node.js + Baileys]
     NodeBot -->|Webhook Inbound| Django[Backend / Django]
     Django -->|Se WHATSAPP_USE_AI=true| AIService[Serviço de IA / FastAPI]
-    AIService -->|Usa LangChain & LLM| OpenAI[OpenAI API (gpt-4o-mini)]
+    AIService -->|Usa LangChain & LLM| OpenAI["OpenAI API (gpt-4o-mini)"]
     AIService -->|1. Rastreamento e Traces| Langfuse[Langfuse Painel]
-    AIService -->|2. Ferramenta de Estoque| Database[(PostgreSQL + pgvector)]
+    AIService -->|2. Ferramenta de Estoque| Database[("PostgreSQL + pgvector")]
     AIService -->|Retorna Resposta| Django
     Django -->|Resposta formatada| NodeBot
     NodeBot -->|Envia de volta| WhatsApp
