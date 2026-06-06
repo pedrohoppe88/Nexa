@@ -1,5 +1,6 @@
 from django.http import JsonResponse, HttpRequest
 from django.views.decorators.http import require_http_methods
+from django.views.decorators.csrf import csrf_exempt
 from .middleware import login_required
 from .db_inventory import (
     register_movement,
@@ -14,6 +15,7 @@ from .db_inventory import (
 from decimal import Decimal
 import json
 
+@csrf_exempt
 @login_required
 @require_http_methods(["GET", "POST"])
 def inventory_movements_view(request: HttpRequest):
@@ -23,10 +25,26 @@ def inventory_movements_view(request: HttpRequest):
     if request.method == "POST":
         try:
             data = json.loads(request.body)
+            
+            # Mapeamento de tipos para compatibilidade com o banco de dados
+            type_mapping = {
+                'entry': 'entrada',
+                'exit': 'saida_venda',
+                'entrada': 'entrada',
+                'saida_venda': 'saida_venda',
+                'ajuste_manual': 'ajuste_manual',
+                'perda': 'perda',
+                'devolucao': 'devolucao'
+            }
+            
+            movement_type = type_mapping.get(data.get('type'))
+            if not movement_type:
+                return JsonResponse({"error": f"Invalid type. Allowed: {list(type_mapping.keys())}"}, status=400)
+
             register_movement(
                 account_id=account_id,
                 product_id=data['productId'],
-                type=data['type'],
+                type=movement_type,
                 quantity=Decimal(str(data['quantity'])),
                 batch_id=data.get('batchId'),
                 reason=data.get('reason'),
@@ -42,6 +60,7 @@ def inventory_movements_view(request: HttpRequest):
     movements = get_movements(account_id, movement_type, product_id)
     return JsonResponse({"movements": movements})
 
+@csrf_exempt
 @login_required
 @require_http_methods(["GET"])
 def inventory_stock_view(request: HttpRequest):
@@ -50,6 +69,7 @@ def inventory_stock_view(request: HttpRequest):
     stock = get_stock_summary(account_id, include_inactive)
     return JsonResponse({"stock": stock})
 
+@csrf_exempt
 @login_required
 @require_http_methods(["GET", "POST"])
 def loss_reasons_view(request: HttpRequest):
@@ -67,6 +87,7 @@ def loss_reasons_view(request: HttpRequest):
     reasons = list_loss_reasons(account_id, only_active)
     return JsonResponse({"reasons": reasons})
 
+@csrf_exempt
 @login_required
 @require_http_methods(["DELETE"])
 def loss_reason_detail_view(request: HttpRequest, reason_id: int):
@@ -74,6 +95,7 @@ def loss_reason_detail_view(request: HttpRequest, reason_id: int):
         return JsonResponse({"ok": True})
     return JsonResponse({"error": "not_found"}, status=404)
 
+@csrf_exempt
 @login_required
 @require_http_methods(["GET"])
 def product_batches_view(request: HttpRequest, product_id: int):

@@ -23,12 +23,12 @@ CREATE TABLE IF NOT EXISTS public.inventory_movements (
   account_id bigint NOT NULL,
   product_id bigint NOT NULL,
   batch_id bigint REFERENCES public.product_batches(id),
-  type text NOT NULL, -- 'entrada', 'saida_venda', 'ajuste_manual', 'perda', 'devolucao'
+  type text NOT NULL, -- 'entrada', 'saida_venda', 'ajuste_manual', 'perda', 'devolucao', 'entry', 'exit'
   quantity numeric(12, 3) NOT NULL,
   reason text,
   user_id bigint, -- Usuário que realizou o ajuste (RN-019)
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT inv_movements_type_check CHECK (type IN ('entrada', 'saida_venda', 'ajuste_manual', 'perda', 'devolucao'))
+  CONSTRAINT inv_movements_type_check CHECK (type IN ('entrada', 'saida_venda', 'ajuste_manual', 'perda', 'devolucao', 'entry', 'exit'))
 );
 
 CREATE TABLE IF NOT EXISTS public.inventory_alerts (

@@ -5,6 +5,9 @@ from django.db import connection
 
 def ensure_schema() -> bool:
     with connection.cursor() as cursor:
+        # Use advisory lock to prevent concurrent schema updates
+        cursor.execute("SELECT pg_advisory_xact_lock(123456)")
+        
         cursor.execute(
             """
             select
@@ -27,16 +30,7 @@ def ensure_schema() -> bool:
             and auth_fn is not None
             and int(required_columns) == 2
         ):
-            sql_dir = Path(__file__).resolve().parent.parent / "sql"
-            sql_files = [
-                sql_dir / "00_extensions.sql",
-                sql_dir / "10_accounts.sql",
-                sql_dir / "20_accounts_functions.sql",
-                sql_dir / "30_clients.sql",
-                sql_dir / "40_products.sql",
-            ]
-            for sql_path in sql_files:
-                cursor.execute(sql_path.read_text(encoding="utf-8"))
+            # Already initialized
             return False
 
         sql_dir = Path(__file__).resolve().parent.parent / "sql"
@@ -47,6 +41,11 @@ def ensure_schema() -> bool:
             sql_dir / "30_clients.sql",
             sql_dir / "40_products.sql",
         ]
+        if (sql_dir / "50_embeddings.sql").exists():
+             sql_files.append(sql_dir / "50_embeddings.sql")
+        if (sql_dir / "50_inventory.sql").exists():
+             sql_files.append(sql_dir / "50_inventory.sql")
+
         for sql_path in sql_files:
             cursor.execute(sql_path.read_text(encoding="utf-8"))
         return True

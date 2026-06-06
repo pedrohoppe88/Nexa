@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 import logging
 import re
+import time
+from functools import wraps
 from typing import Callable
 
 from django.conf import settings
@@ -10,6 +16,88 @@ from django.db.utils import InterfaceError, OperationalError
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 
 logger = logging.getLogger("nexa.security")
+
+
+def _has_control_chars(value: str) -> bool:
+    return any(ord(ch) < 32 for ch in value)
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(raw: str) -> bytes | None:
+    try:
+        padded = raw + "=" * (-len(raw) % 4)
+        return base64.urlsafe_b64decode(padded.encode("ascii"))
+    except Exception:
+        return None
+
+
+def _jwt_signing_key() -> bytes:
+    return settings.SECRET_KEY.encode("utf-8")
+
+
+def _jwt_decode(token: str) -> dict | None:
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    header_b64, payload_b64, sig_b64 = parts
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    expected_sig = hmac.new(_jwt_signing_key(), signing_input, hashlib.sha256).digest()
+    sig = _b64url_decode(sig_b64)
+    if sig is None or not hmac.compare_digest(sig, expected_sig):
+        return None
+
+    payload_raw = _b64url_decode(payload_b64)
+    if payload_raw is None:
+        return None
+    try:
+        payload = json.loads(payload_raw.decode("utf-8"))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+
+    exp = payload.get("exp")
+    if not isinstance(exp, int):
+        return None
+    if exp <= int(time.time()):
+        return None
+
+    return payload
+
+
+def _account_id_from_access_token(raw: str) -> int | None:
+    payload = _jwt_decode(raw)
+    if not payload:
+        return None
+    if payload.get("type") != "access":
+        return None
+    account_id = payload.get("account_id")
+    return int(account_id) if isinstance(account_id, int) else None
+
+
+def _account_id_from_bearer(request: HttpRequest) -> int | None:
+    auth = request.headers.get("Authorization") or ""
+    token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
+    if not token:
+        return None
+    if len(token) > 4096 or "\x00" in token or _has_control_chars(token):
+        return None
+    return _account_id_from_access_token(token)
+
+
+def login_required(view_func):
+    @wraps(view_func)
+    def _wrapped_view(request, *args, **kwargs):
+        account_id = _account_id_from_bearer(request)
+        if account_id is None:
+            return JsonResponse({"error": "unauthorized"}, status=401)
+        request.account_id = account_id
+        request.user_id = account_id  # Em Nexa, account_id == user_id no token
+        return view_func(request, *args, **kwargs)
+    return _wrapped_view
 
 
 def _mask_sensitive(text: str) -> str:
