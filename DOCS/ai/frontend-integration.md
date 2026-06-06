@@ -43,8 +43,8 @@ Como o orçamento da API do Claude é limitado a **$5.00 USD** e reservado exclu
 A chamada para o serviço de IA é efetuada enviando um payload JSON via método `POST`.
 
 ### Endpoint de Integração
-* **Rota local direta**: `http://localhost:8001/api/ai/chat` (porta exposta do container `ai-service`)
-* **Rota de Produção (Recomendada via Gateway/Django)**: `/api/ai/chat` (repassada com cabeçalhos de autorização)
+* **Rota via Gateway (Recomendada)**: `http://localhost:8000/api/ai/chat` (ou `/api/ai/chat` no ambiente integrado, já que o Gateway Nginx faz o redirecionamento interno e resolve CORS na porta 8000).
+* **Rota Direta de Desenvolvimento**: `http://localhost:8001/api/ai/chat` (comunicação direta com o microsserviço FastAPI).
 
 ### Corpo da Requisição (Payload JSON)
 
