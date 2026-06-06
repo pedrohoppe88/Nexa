@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
+import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
@@ -60,7 +61,7 @@ export default function App() {
     }
   }, [backendStatus, checkBackend])
 
-  if (backendStatus === 'checking') {
+  if (user && backendStatus === 'checking') {
     // Minimal loader screen — same light bg as the error pages, but
     // no big code / no illustration to avoid flashing on every refresh.
     return (
@@ -74,7 +75,7 @@ export default function App() {
     )
   }
 
-  if (backendStatus === 'down') {
+  if (user && backendStatus === 'down') {
     const retry = () => {
       setRetrying(true)
       setBackendStatus('checking')
@@ -111,7 +112,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <Routes>
-        <Route path="/" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+        <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Landing />} />
         <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
         <Route path="/register" element={user ? <Navigate to="/dashboard" replace /> : <Register />} />
         <Route path="/status/:code" element={<Status />} />
