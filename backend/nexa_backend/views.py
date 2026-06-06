@@ -568,6 +568,26 @@ def _fetch_baileys_json(path: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _call_ai_service(*, message: str, phone: str) -> str | None:
+    base = str(getattr(settings, "AI_SERVICE_BASE_URL", "") or "").strip()
+    if not base:
+        return None
+    url = base.rstrip("/") + "/api/ai/chat"
+    payload = json.dumps({"message": str(message), "phone": str(phone)}, separators=(",", ":")).encode("utf-8")
+    req = Request(url, data=payload, method="POST")
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urlopen(req, timeout=12) as resp:
+            status = int(getattr(resp, "status", 200))
+            if 200 <= status < 300:
+                body = resp.read(64_000)
+                data = json.loads(body.decode("utf-8"))
+                return str(data.get("reply") or "")
+    except Exception as e:
+        logger.error(f"Falha ao chamar o serviço de IA: {e}")
+    return None
+
+
 @csrf_exempt
 def whatsapp_inbound_view(request: HttpRequest) -> JsonResponse:
     if request.method != "POST":
@@ -600,6 +620,12 @@ def whatsapp_inbound_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"replyText": reply})
 
     name = str(client.get("name") or "").strip()
+
+    if getattr(settings, "WHATSAPP_USE_AI", False):
+        ai_reply = _call_ai_service(message=text, phone=phone_digits)
+        if ai_reply:
+            return JsonResponse({"replyText": ai_reply})
+
     amount_cents = _parse_amount_cents(text)
     if amount_cents is not None:
         notes = f"WhatsApp: {text}".strip()
