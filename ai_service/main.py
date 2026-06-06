@@ -1,6 +1,8 @@
 import os
 import logging
 import re
+import requests as http_requests
+from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
@@ -76,6 +78,71 @@ def get_embeddings_model():
     else:
         logger.info("Inicializando HuggingFaceEmbeddings local (all-MiniLM-L6-v2 com 384 dim)")
         return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+
+
+_WMO = {
+    0: "Céu limpo", 1: "Principalmente limpo", 2: "Parcialmente nublado", 3: "Nublado",
+    45: "Neblina", 48: "Neblina com geada",
+    51: "Garoa leve", 53: "Garoa moderada", 55: "Garoa intensa",
+    61: "Chuva leve", 63: "Chuva moderada", 65: "Chuva forte",
+    71: "Neve leve", 73: "Neve moderada", 75: "Neve forte",
+    80: "Pancadas leves", 81: "Pancadas moderadas", 82: "Pancadas fortes",
+    95: "Tempestade", 96: "Tempestade com granizo", 99: "Tempestade com granizo intenso",
+}
+
+@tool
+def get_weather_forecast(city: str) -> str:
+    """Busca a previsão do tempo dos próximos 7 dias para uma cidade. Retorna temperatura, chuva, vento e evapotranspiração (ETo) para ajudar em decisões de irrigação, plantio e colheita."""
+    try:
+        geo = http_requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": city, "count": 1, "language": "pt", "format": "json"},
+            timeout=8,
+        ).json()
+        results = geo.get("results")
+        if not results:
+            return f"Cidade '{city}' não encontrada. Tente com o nome completo ou cidade mais próxima."
+
+        loc = results[0]
+        lat, lon = loc["latitude"], loc["longitude"]
+        city_label = loc.get("name", city)
+        region = loc.get("admin1", "")
+
+        weather = http_requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": lat,
+                "longitude": lon,
+                "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weathercode,et0_fao_evapotranspiration",
+                "timezone": "America/Sao_Paulo",
+                "forecast_days": 7,
+            },
+            timeout=8,
+        ).json()
+
+        d = weather.get("daily", {})
+        days = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+        lines = [f"📍 {city_label}{', ' + region if region else ''} — previsão 7 dias:\n"]
+        for i, date_str in enumerate(d.get("time", [])):
+            dt = datetime.strptime(date_str, "%Y-%m-%d")
+            desc = _WMO.get(d["weathercode"][i] if d.get("weathercode") else 0, "—")
+            tmax = d["temperature_2m_max"][i] if d.get("temperature_2m_max") else None
+            tmin = d["temperature_2m_min"][i] if d.get("temperature_2m_min") else None
+            rain = d["precipitation_sum"][i] if d.get("precipitation_sum") else 0
+            wind = d["wind_speed_10m_max"][i] if d.get("wind_speed_10m_max") else None
+            eto  = d["et0_fao_evapotranspiration"][i] if d.get("et0_fao_evapotranspiration") else None
+            lines.append(
+                f"{days[dt.weekday()]} {dt.strftime('%d/%m')}: {desc} | "
+                f"{tmin:.0f}~{tmax:.0f}°C | "
+                f"Chuva: {rain:.1f}mm | "
+                f"Vento: {wind:.0f}km/h | "
+                f"ETo: {eto:.1f}mm"
+            )
+        lines.append("\n(ETo = água necessária pela lavoura por dia — use para decidir irrigação)")
+        return "\n".join(lines)
+    except Exception as e:
+        logger.error(f"Erro ao buscar previsão: {e}")
+        return "Não foi possível obter a previsão do tempo. Tente novamente."
 
 
 @tool
@@ -251,7 +318,7 @@ async def chat(req: ChatRequest):
             else:
                 raise HTTPException(status_code=400, detail=f"Modelo '{model_choice}' não reconhecido e GROQ_API_KEY não disponível.")
 
-        tools = [get_product_stock, get_product_batches, search_semantic_catalog]
+        tools = [get_weather_forecast, get_product_stock, get_product_batches, search_semantic_catalog]
         llm_with_tools = llm.bind_tools(tools)
         
         # Build prompt messages list
@@ -286,7 +353,9 @@ async def chat(req: ChatRequest):
                 tool_args = tool_call["args"]
                 
                 # Execute tool
-                if tool_name == "get_product_stock":
+                if tool_name == "get_weather_forecast":
+                    output = get_weather_forecast.invoke(tool_args)
+                elif tool_name == "get_product_stock":
                     output = get_product_stock.invoke(tool_args)
                 elif tool_name == "get_product_batches":
                     output = get_product_batches.invoke(tool_args)

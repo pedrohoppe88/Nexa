@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownRight,
   ArrowUpRight,
   Bell,
+  Cloud,
   CreditCard,
   Home,
+  Loader2,
   LogOut,
   Menu,
   MessageCircle,
   Package,
   Search,
+  Send,
   Settings,
   ShoppingBag,
   Users,
@@ -172,6 +175,45 @@ export default function Dashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [summaryError, setSummaryError] = useState<string | null>(null)
   const [animateIn, setAnimateIn] = useState(false)
+
+  const [climaCity, setClimaCity] = useState('')
+  const [climaLoading, setClimaLoading] = useState(false)
+  const [climaReply, setClimaReply] = useState<string | null>(null)
+  const [climaError, setClimaError] = useState<string | null>(null)
+
+  async function onClimaSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!climaCity.trim() || !token) return
+    setClimaLoading(true)
+    setClimaReply(null)
+    setClimaError(null)
+    try {
+      const res = await fetch(`${apiBaseUrl()}/api/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          message: `Qual a previsão do tempo e recomendações agrícolas para ${climaCity.trim()}?`,
+          phone: '',
+          model: 'groq',
+        }),
+        credentials: 'include',
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        if (res.status === 400 && String(data?.detail || '').includes('GROQ_API_KEY')) {
+          setClimaError('GROQ_API_KEY não configurada no backend. Configure a chave no arquivo .env para usar o Clima IA.')
+        } else {
+          setClimaError('Não foi possível obter a previsão. Tente novamente.')
+        }
+        return
+      }
+      setClimaReply(String(data?.reply || ''))
+    } catch {
+      setClimaError('Erro de conexão com o serviço de IA.')
+    } finally {
+      setClimaLoading(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -586,6 +628,59 @@ export default function Dashboard() {
                 ))}
               </div>
             </div>
+          </section>
+
+          {/* Clima IA */}
+          <section data-testid="dashboard-clima-card" className="card">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 text-white shadow-soft">
+                <Cloud className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Clima IA</h3>
+                <p className="text-sm text-slate-500">Previsão e recomendações para sua lavoura</p>
+              </div>
+            </div>
+
+            <form onSubmit={onClimaSubmit} className="mt-4 flex gap-2">
+              <input
+                data-testid="dashboard-clima-city-input"
+                className="input flex-1"
+                placeholder="Digite a cidade (ex: Ribeirão Preto - SP)"
+                value={climaCity}
+                onChange={(e) => setClimaCity(e.target.value)}
+              />
+              <button
+                data-testid="dashboard-clima-submit-btn"
+                type="submit"
+                className="btn-primary"
+                disabled={climaLoading || !climaCity.trim()}
+              >
+                {climaLoading
+                  ? <Loader2 className="h-4 w-4 animate-spin" />
+                  : <Send className="h-4 w-4" />}
+                {climaLoading ? 'Consultando...' : 'Consultar'}
+              </button>
+            </form>
+
+            {climaError && (
+              <div
+                data-testid="dashboard-clima-error"
+                role="alert"
+                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+              >
+                {climaError}
+              </div>
+            )}
+
+            {climaReply && (
+              <div
+                data-testid="dashboard-clima-reply"
+                className="mt-4 rounded-xl border border-sky-100 bg-sky-50 px-4 py-4 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed"
+              >
+                {climaReply}
+              </div>
+            )}
           </section>
 
           {/* Activity */}
