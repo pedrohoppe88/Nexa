@@ -16,6 +16,15 @@ PRODUCT_COLUMNS = """
   stock_quantity,
   stock_min,
   status,
+  promotional_price_cents,
+  weight_grams,
+  variations,
+  lot_number,
+  expiration_date,
+  origin,
+  technical_spec,
+  images,
+  is_kit,
   created_at,
   updated_at
 """
@@ -46,9 +55,24 @@ def _row_to_product(row) -> dict:
         stock_quantity,
         stock_min,
         status,
+        promotional_price_cents,
+        weight_grams,
+        variations,
+        lot_number,
+        expiration_date,
+        origin,
+        technical_spec,
+        images,
+        is_kit,
         created_at,
         updated_at,
     ) = row
+
+    price = int(price_cents or 0)
+    cost = int(cost_cents or 0)
+    margin_cents = price - cost
+    margin_percentage = (margin_cents / price * 100) if price > 0 else 0
+
     return {
         "id": int(product_id),
         "name": str(name or ""),
@@ -57,11 +81,22 @@ def _row_to_product(row) -> dict:
         "description": str(description) if description else None,
         "category": str(category) if category else None,
         "unit": str(unit or "un"),
-        "priceCents": int(price_cents or 0),
-        "costCents": int(cost_cents or 0),
+        "priceCents": price,
+        "costCents": cost,
+        "marginCents": margin_cents,
+        "marginPercentage": float(round(margin_percentage, 2)),
         "stockQuantity": float(_to_decimal(stock_quantity)),
         "stockMin": float(_to_decimal(stock_min)),
         "status": str(status or "ativo"),
+        "promotionalPriceCents": int(promotional_price_cents or 0),
+        "weightGrams": int(weight_grams or 0),
+        "variations": variations if variations else {},
+        "lotNumber": str(lot_number) if lot_number else None,
+        "expirationDate": expiration_date.isoformat() if expiration_date else None,
+        "origin": str(origin) if origin else None,
+        "technicalSpec": str(technical_spec) if technical_spec else None,
+        "images": images if images else [],
+        "isKit": bool(is_kit),
         "createdAt": created_at.isoformat() if created_at else None,
         "updatedAt": updated_at.isoformat() if updated_at else None,
     }
@@ -119,18 +154,32 @@ def create_product(
     stock_quantity: Decimal,
     stock_min: Decimal,
     status: str,
+    promotional_price_cents: int = 0,
+    weight_grams: int = 0,
+    variations: dict | None = None,
+    lot_number: str | None = None,
+    expiration_date: str | None = None,
+    origin: str | None = None,
+    technical_spec: str | None = None,
+    images: list[str] | None = None,
+    is_kit: bool = False,
 ) -> dict:
     with connection.cursor() as cursor:
         try:
+            import json
             cursor.execute(
                 f"""
                 insert into public.products (
                   account_id, name, sku, barcode, description, category,
                   unit, price_cents, cost_cents, stock_quantity, stock_min,
-                  status, created_at, updated_at
+                  status, promotional_price_cents, weight_grams, variations,
+                  lot_number, expiration_date, origin, technical_spec, images,
+                  is_kit, created_at, updated_at
                 )
                 values (
                   %s, %s, %s, %s, %s, %s,
+                  %s, %s, %s, %s, %s,
+                  %s, %s, %s, %s,
                   %s, %s, %s, %s, %s,
                   %s, now(), now()
                 )
@@ -149,6 +198,15 @@ def create_product(
                     str(_to_decimal(stock_quantity)),
                     str(_to_decimal(stock_min)),
                     str(status),
+                    int(promotional_price_cents),
+                    int(weight_grams),
+                    json.dumps(variations or {}),
+                    lot_number,
+                    expiration_date,
+                    origin,
+                    technical_spec,
+                    images or [],
+                    bool(is_kit),
                 ],
             )
         except IntegrityError as exc:
@@ -172,9 +230,19 @@ def update_product(
     stock_quantity: Decimal,
     stock_min: Decimal,
     status: str,
+    promotional_price_cents: int = 0,
+    weight_grams: int = 0,
+    variations: dict | None = None,
+    lot_number: str | None = None,
+    expiration_date: str | None = None,
+    origin: str | None = None,
+    technical_spec: str | None = None,
+    images: list[str] | None = None,
+    is_kit: bool = False,
 ) -> dict | None:
     with connection.cursor() as cursor:
         try:
+            import json
             cursor.execute(
                 f"""
                 update public.products
@@ -190,6 +258,15 @@ def update_product(
                   stock_quantity = %s,
                   stock_min = %s,
                   status = %s,
+                  promotional_price_cents = %s,
+                  weight_grams = %s,
+                  variations = %s,
+                  lot_number = %s,
+                  expiration_date = %s,
+                  origin = %s,
+                  technical_spec = %s,
+                  images = %s,
+                  is_kit = %s,
                   updated_at = now()
                 where account_id = %s
                   and id = %s
@@ -207,6 +284,15 @@ def update_product(
                     str(_to_decimal(stock_quantity)),
                     str(_to_decimal(stock_min)),
                     str(status),
+                    int(promotional_price_cents),
+                    int(weight_grams),
+                    json.dumps(variations or {}),
+                    lot_number,
+                    expiration_date,
+                    origin,
+                    technical_spec,
+                    images or [],
+                    bool(is_kit),
                     int(account_id),
                     int(product_id),
                 ],
