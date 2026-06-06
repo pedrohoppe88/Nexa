@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:16
+    container_name: nexa-postgres
+    ports:
+      - "65091:5432"
+    environment:
+      POSTGRES_DB: nexa
+      POSTGRES_USER: nexa
+      POSTGRES_PASSWORD: nexa
+    volumes:
+      - nexa_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexa -d nexa"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nexa-backend
+    env_file:
+      - ./.env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  front-end:
+    build:
+      context: ./front-end
+      dockerfile: Dockerfile
+    container_name: nexa-front-end
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - ./front-end:/app
+      - /app/node_modules
+
+  whatsapp:
+    build:
+      context: ./whatsapp
+      dockerfile: Dockerfile
+    container_name: nexa-whatsapp
+    env_file:
+      - ./.env
+    environment:
+      WHATSAPP_DJANGO_INBOUND_URL: http://backend:8000/api/whatsapp/inbound
+      WHATSAPP_PORT: "3001"
+    ports:
+      - "3001:3001"
+    depends_on:
+      - backend
+    volumes:
+      - ./whatsapp:/app
+      - nexa_whatsapp_auth:/app/auth_state
+      - /app/node_modules
+
+volumes:
+  nexa_postgres_data:
+  nexa_whatsapp_auth:

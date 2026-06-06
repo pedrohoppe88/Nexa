@@ -1,0 +1,671 @@
+import { useEffect, useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Bell,
+  CreditCard,
+  Home,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Package,
+  Search,
+  Settings,
+  ShoppingBag,
+  Users,
+  TrendingUp,
+  Wallet,
+  X,
+} from 'lucide-react'
+import Logo from '../components/Logo'
+import { useAuth } from '../context/AuthContext'
+
+function apiBaseUrl() {
+  const raw = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined
+  return (raw && raw.trim()) || ''
+}
+
+type DashboardSeriesPoint = { month: string; revenueCents: number }
+type DashboardRecentSale = {
+  id: number
+  clientId: number
+  clientName: string
+  purchasedAt: string | null
+  amountCents: number
+  notes?: string | null
+}
+type DashboardSummary = {
+  clientsTotal: number
+  revenueMonthCents: number
+  salesMonthCount: number
+  avgTicketMonthCents: number
+  series: DashboardSeriesPoint[]
+  recentSales: DashboardRecentSale[]
+}
+
+const tagColors: Record<string, string> = {
+  venda: 'bg-emerald-100 text-emerald-700',
+  lead: 'bg-brand-100 text-brand-700',
+  pagamento: 'bg-amber-100 text-amber-700',
+  suporte: 'bg-rose-100 text-rose-700',
+  upgrade: 'bg-fuchsia-100 text-fuchsia-700',
+}
+
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+
+function formatMoneyBRLFromCents(cents: number) {
+  return money.format((Number.isFinite(cents) ? cents : 0) / 100)
+}
+
+function MiniChart({ data, labels, animate }: { data: number[]; labels: string[]; animate: boolean }) {
+  const max = data.length ? Math.max(...data) : 0
+  const min = data.length ? Math.min(...data) : 0
+  const w = 600
+  const h = 220
+  const pad = 24
+  const step = data.length > 1 ? (w - pad * 2) / (data.length - 1) : w - pad * 2
+  const denom = max - min
+  const points = (data.length ? data : [0]).map((v, i) => {
+    const x = pad + i * step
+    const y =
+      denom === 0
+        ? h / 2
+        : h - pad - ((v - min) / denom) * (h - pad * 2)
+    return [x, y] as const
+  })
+  const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ')
+  const area = `${path} L ${points[points.length - 1][0]} ${h - pad} L ${points[0][0]} ${h - pad} Z`
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full">
+      <defs>
+        <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#3565ff" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#3565ff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {[0, 1, 2, 3].map((i) => (
+        <line
+          key={i}
+          x1={pad}
+          x2={w - pad}
+          y1={pad + i * ((h - pad * 2) / 3)}
+          y2={pad + i * ((h - pad * 2) / 3)}
+          stroke="#e2e8f0"
+          strokeDasharray="4 4"
+        />
+      ))}
+      <path
+        d={area}
+        fill="url(#area)"
+        style={{
+          opacity: animate ? 1 : 0,
+          transition: 'opacity 700ms ease',
+        }}
+      />
+      <path
+        d={path}
+        pathLength={1}
+        fill="none"
+        stroke="#3565ff"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={1}
+        strokeDashoffset={animate ? 0 : 1}
+        style={{
+          transition: 'stroke-dashoffset 900ms ease',
+        }}
+      />
+      {points.map(([x, y], i) => (
+        <circle
+          key={i}
+          cx={x}
+          cy={y}
+          r="3.5"
+          fill="white"
+          stroke="#3565ff"
+          strokeWidth="2"
+          style={{
+            opacity: animate ? 1 : 0,
+            transform: animate ? 'scale(1)' : 'scale(0)',
+            transformOrigin: 'center',
+            transformBox: 'fill-box',
+            transition: 'transform 420ms ease, opacity 420ms ease',
+            transitionDelay: `${140 + i * 70}ms`,
+          }}
+        />
+      ))}
+      {labels.map((m, i) => (
+        <text
+          key={m}
+          x={pad + i * step}
+          y={h - 4}
+          textAnchor="middle"
+          fontSize="10"
+          fill="#94a3b8"
+          fontFamily="Inter, system-ui"
+        >
+          {m}
+        </text>
+      ))}
+    </svg>
+  )
+}
+
+const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = [
+  { label: 'Visão geral', icon: Home, to: '/dashboard', key: 'dashboard' },
+  { label: 'Clientes', icon: Users, to: '/clientes', key: 'clientes' },
+  { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
+  { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
+  { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
+  { label: 'Financeiro', icon: Wallet, key: 'financeiro' },
+  { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
+  { label: 'Configurações', icon: Settings, key: 'configuracoes' },
+]
+
+export default function Dashboard() {
+  const { user, logout, token } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [animateIn, setAnimateIn] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!token) return
+
+    setSummaryError(null)
+    fetch(`${apiBaseUrl()}/api/dashboard/summary`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as any
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403 || String(data?.error || '') === 'unauthorized') {
+            logout()
+            navigate('/login', { replace: true })
+            return
+          }
+          if (res.status === 429) {
+            setSummary(null)
+            setSummaryError('Muitas requisições. Aguarde alguns instantes e tente novamente.')
+            return
+          }
+          if (res.status === 503) {
+            navigate('/status/503', { replace: true, state: { from: location.pathname + location.search } })
+            return
+          }
+          if (res.status >= 500) {
+            navigate(`/status/${res.status}`, { replace: true, state: { from: location.pathname + location.search } })
+            return
+          }
+          throw new Error(String(data?.error || res.status))
+        }
+        const s = data?.summary as DashboardSummary | undefined
+        if (!s || typeof s !== 'object') throw new Error('invalid_payload')
+        if (!cancelled) setSummary(s)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setSummary(null)
+        setSummaryError('Não foi possível carregar os dados do dashboard.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, logout, navigate])
+
+  useEffect(() => {
+    if (!summary) {
+      setAnimateIn(false)
+      return
+    }
+    setAnimateIn(false)
+    const id = window.setTimeout(() => setAnimateIn(true), 30)
+    return () => window.clearTimeout(id)
+  }, [summary])
+
+  const chart = (() => {
+    const series = Array.isArray(summary?.series) ? summary!.series : []
+    const data = series.map((p) => Number(p.revenueCents) || 0)
+    const labels = series.map((p) => {
+      const raw = String(p.month || '')
+      const d = new Date(`${raw}-01T00:00:00`)
+      if (!Number.isFinite(d.getTime())) return raw
+      const txt = new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(d)
+      const cleaned = txt.replace('.', '')
+      return cleaned.slice(0, 1).toLocaleUpperCase('pt-BR') + cleaned.slice(1)
+    })
+    return { data, labels }
+  })()
+
+  const activity = (Array.isArray(summary?.recentSales) ? summary!.recentSales : []).map((s) => {
+    const purchasedAt = s.purchasedAt ? new Date(s.purchasedAt) : null
+    const now = new Date()
+    const diffMs = purchasedAt ? now.getTime() - purchasedAt.getTime() : 0
+    const minutes = Math.max(0, Math.floor(diffMs / 60000))
+    const hours = Math.floor(minutes / 60)
+    const days = Math.floor(hours / 24)
+    const time =
+      !purchasedAt || !Number.isFinite(purchasedAt.getTime())
+        ? '—'
+        : days >= 1
+          ? `há ${days} d`
+          : hours >= 1
+            ? `há ${hours} h`
+            : minutes >= 1
+              ? `há ${minutes} min`
+              : 'agora'
+
+    return {
+      name: s.clientName || 'Cliente',
+      action: 'registrou uma venda',
+      amount: formatMoneyBRLFromCents(Number(s.amountCents) || 0),
+      time,
+      tag: 'venda',
+    }
+  })
+
+  const stats: Array<{
+    label: string
+    value: string
+    delta?: string
+    up?: boolean
+    icon: any
+    accent: string
+  }> = [
+    {
+      label: 'Receita mensal',
+      value: summary ? formatMoneyBRLFromCents(summary.revenueMonthCents) : '—',
+      icon: Wallet,
+      accent: 'from-brand-500 to-brand-700',
+    },
+    {
+      label: 'Clientes',
+      value: summary ? summary.clientsTotal.toLocaleString('pt-BR') : '—',
+      icon: Users,
+      accent: 'from-emerald-500 to-emerald-700',
+    },
+    {
+      label: 'Pedidos',
+      value: summary ? summary.salesMonthCount.toLocaleString('pt-BR') : '—',
+      icon: ShoppingBag,
+      accent: 'from-amber-500 to-amber-700',
+    },
+    {
+      label: 'Ticket médio',
+      value: summary ? formatMoneyBRLFromCents(summary.avgTicketMonthCents) : '—',
+      icon: CreditCard,
+      accent: 'from-fuchsia-500 to-fuchsia-700',
+    },
+  ]
+
+  const initials = (user?.name || 'U')
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+
+  return (
+    <div data-testid="dashboard-page" className="flex min-h-screen bg-slate-50">
+      {/* Sidebar */}
+      <aside
+        data-testid="app-sidebar"
+        className={`fixed inset-y-0 left-0 z-40 w-64 transform border-r border-slate-200 bg-white p-5 transition lg:static lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between">
+          <Logo />
+          <button
+            data-testid="app-sidebar-close-btn"
+            className="lg:hidden text-slate-500"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav data-testid="app-sidebar-nav" className="mt-8 space-y-1">
+          {navItems.map(({ label, icon: Icon, to, key }) =>
+            to ? (
+              <NavLink
+                key={label}
+                to={to}
+                data-testid={`app-nav-link-${key}`}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-brand-50 text-brand-700'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </NavLink>
+            ) : (
+              <button
+                key={label}
+                type="button"
+                data-testid={`app-nav-link-${key}-disabled`}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-400"
+                disabled
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            ),
+          )}
+        </nav>
+
+        <div
+          data-testid="app-sidebar-upgrade-card"
+          className="absolute bottom-5 left-5 right-5 rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-soft"
+        >
+          <p className="text-sm font-semibold">Plano Pro</p>
+          <p className="mt-1 text-xs text-brand-100">
+            Desbloqueie relatórios avançados e IA preditiva.
+          </p>
+          <button
+            data-testid="app-sidebar-upgrade-btn"
+            className="mt-3 w-full rounded-lg bg-white/15 px-3 py-2 text-xs font-semibold hover:bg-white/25"
+          >
+            Fazer upgrade
+          </button>
+        </div>
+      </aside>
+
+      {sidebarOpen && (
+        <div
+          data-testid="app-sidebar-backdrop"
+          className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Main */}
+      <div className="flex flex-1 flex-col">
+        {/* Topbar */}
+        <header
+          data-testid="app-header"
+          className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/80 px-5 py-3 backdrop-blur"
+        >
+          <div className="flex items-center gap-3">
+            <button
+              data-testid="app-sidebar-open-btn"
+              className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="relative hidden md:block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="dashboard-global-search"
+                data-testid="app-global-search-input"
+                className="input w-80 pl-10"
+                placeholder="Buscar clientes, pedidos, relatórios..."
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              data-testid="app-notifications-btn"
+              className="relative rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+            >
+              <Bell className="h-5 w-5" />
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+            </button>
+            <div
+              data-testid="app-user-info"
+              className="hidden items-center gap-3 rounded-xl border border-slate-200 px-2.5 py-1.5 sm:flex"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white">
+                {initials}
+              </div>
+              <div className="leading-tight">
+                <p data-testid="app-user-name" className="text-sm font-semibold text-slate-900">
+                  {user?.name}
+                </p>
+                <p data-testid="app-user-company" className="text-xs text-slate-500">
+                  {user?.company || user?.email}
+                </p>
+              </div>
+            </div>
+            <button
+              data-testid="app-logout-btn"
+              onClick={logout}
+              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+              title="Sair"
+            >
+              <LogOut className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        <main data-testid="dashboard-main" className="flex-1 space-y-6 p-5 lg:p-8">
+          {summaryError && (
+            <div
+              data-testid="dashboard-summary-error"
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700"
+            >
+              {summaryError}
+            </div>
+          )}
+          {/* Stats */}
+          <section
+            data-testid="dashboard-stats-section"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            {stats.map((s, i) => {
+              const Icon = s.icon
+              const statKey = ['revenue', 'clients', 'orders', 'avg-ticket'][i] ?? `stat-${i}`
+              return (
+                <div
+                  key={s.label}
+                  data-testid={`dashboard-stat-${statKey}`}
+                  className={`card transition-all duration-500 ease-out ${
+                    animateIn ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+                  }`}
+                  style={{ transitionDelay: `${i * 80}ms` }}
+                >
+                  <div className="flex items-start justify-between">
+                    <div
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${s.accent} text-white shadow-soft`}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    {!!s.delta && (
+                      <span
+                        data-testid={`dashboard-stat-${statKey}-delta`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          s.up ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {s.up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                        {s.delta}
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    data-testid={`dashboard-stat-${statKey}-label`}
+                    className="mt-4 text-sm text-slate-500"
+                  >
+                    {s.label}
+                  </p>
+                  <p
+                    data-testid={`dashboard-stat-${statKey}-value`}
+                    className="text-2xl font-bold text-slate-900"
+                  >
+                    {s.value}
+                  </p>
+                </div>
+              )
+            })}
+          </section>
+
+          {/* Chart + side */}
+          <section
+            data-testid="dashboard-chart-section"
+            className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+          >
+            <div data-testid="dashboard-revenue-card" className="card lg:col-span-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900">Receita ao longo do ano</h3>
+                  <p className="text-sm text-slate-500">Comparativo mensal do ano</p>
+                </div>
+                <div
+                  data-testid="dashboard-period-selector"
+                  className="flex gap-1 rounded-xl bg-slate-100 p-1 text-xs"
+                >
+                  {['Mês', 'Trimestre', 'Ano'].map((t, i) => {
+                    const period = ['month', 'quarter', 'year'][i] ?? `p-${i}`
+                    return (
+                      <button
+                        key={t}
+                        data-testid={`dashboard-period-${period}-btn`}
+                        data-active={i === 2}
+                        className={`rounded-lg px-3 py-1.5 font-semibold ${
+                          i === 2 ? 'bg-white text-slate-900 shadow' : 'text-slate-500'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div data-testid="dashboard-chart" className="mt-4">
+                <MiniChart data={chart.data} labels={chart.labels} animate={animateIn} />
+              </div>
+            </div>
+
+            <div data-testid="dashboard-goals-card" className="card">
+              <h3 className="text-base font-semibold text-slate-900">Metas do mês</h3>
+              <p className="text-sm text-slate-500">Acompanhe o progresso da equipe</p>
+
+              <div className="mt-5 space-y-4">
+                {[
+                  { label: 'Receita', value: 78, color: 'bg-brand-500', key: 'revenue' },
+                  { label: 'Novos clientes', value: 62, color: 'bg-emerald-500', key: 'new-clients' },
+                  { label: 'Retenção', value: 91, color: 'bg-amber-500', key: 'retention' },
+                  { label: 'NPS', value: 84, color: 'bg-fuchsia-500', key: 'nps' },
+                ].map((g) => (
+                  <div key={g.label} data-testid={`dashboard-goal-${g.key}`}>
+                    <div className="mb-1.5 flex items-center justify-between text-sm">
+                      <span
+                        data-testid={`dashboard-goal-${g.key}-label`}
+                        className="font-medium text-slate-700"
+                      >
+                        {g.label}
+                      </span>
+                      <span
+                        data-testid={`dashboard-goal-${g.key}-value`}
+                        className="text-slate-500"
+                      >
+                        {g.value}%
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full ${g.color} transition-[width] duration-700 ease-out`}
+                        style={{ width: `${animateIn ? g.value : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Activity */}
+          <section data-testid="dashboard-activity-card" className="card">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Atividade recente</h3>
+                <p className="text-sm text-slate-500">As últimas movimentações na sua conta</p>
+              </div>
+              <button
+                data-testid="dashboard-activity-view-all-btn"
+                className="text-sm font-semibold text-brand-600 hover:text-brand-700"
+              >
+                Ver tudo
+              </button>
+            </div>
+
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-100">
+              <table data-testid="dashboard-activity-table" className="min-w-full divide-y divide-slate-100 text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Pessoa</th>
+                    <th className="px-4 py-3 font-semibold">Ação</th>
+                    <th className="px-4 py-3 font-semibold">Categoria</th>
+                    <th className="px-4 py-3 font-semibold text-right">Valor</th>
+                    <th className="px-4 py-3 font-semibold text-right">Quando</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {activity.map((a, i) => (
+                    <tr
+                      key={`${a.name}-${a.time}`}
+                      data-testid={`dashboard-activity-row-${i}`}
+                      className="hover:bg-slate-50"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-700">
+                            {a.name
+                              .split(' ')
+                              .map((p) => p[0])
+                              .join('')}
+                          </div>
+                          <span
+                            data-testid={`dashboard-activity-row-${i}-name`}
+                            className="font-medium text-slate-900"
+                          >
+                            {a.name}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{a.action}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          data-testid={`dashboard-activity-row-${i}-tag`}
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tagColors[a.tag]}`}
+                        >
+                          {a.tag}
+                        </span>
+                      </td>
+                      <td
+                        data-testid={`dashboard-activity-row-${i}-amount`}
+                        className="px-4 py-3 text-right font-semibold text-slate-900"
+                      >
+                        {a.amount}
+                      </td>
+                      <td
+                        data-testid={`dashboard-activity-row-${i}-time`}
+                        className="px-4 py-3 text-right text-slate-500"
+                      >
+                        {a.time}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  )
+}
