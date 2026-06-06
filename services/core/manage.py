@@ -24,21 +24,18 @@ def main() -> None:
             "Couldn't import Django. Are you sure it's installed and available on your PYTHONPATH environment variable? Did you forget to activate a virtual environment?"
         ) from exc
 
-    # Only run bootstrap and migrations if we're starting the server
-    if len(sys.argv) > 1 and sys.argv[1] == "runserver":
+    should_bootstrap = "runserver" in sys.argv and (
+        "--noreload" in sys.argv or os.environ.get("RUN_MAIN") == "true"
+    )
+    if should_bootstrap:
         import django
 
         django.setup()
         from django.core.management import call_command
         from nexa_backend.db_bootstrap import ensure_schema
 
-        try:
-            ensure_schema()
-        except Exception as e:
-            print(f"Schema bootstrap failed: {e}")
-
-        # Pre-run migrations if starting server
         call_command("migrate", interactive=False)
+        ensure_schema()
 
     execute_from_command_line(sys.argv)
 
