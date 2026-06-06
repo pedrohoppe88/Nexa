@@ -43,3 +43,26 @@
     radial-gradient(circle at 85% 85%, rgba(29, 49, 140, 0.06), transparent 50%),
     linear-gradient(180deg, #ffffff 0%, #f5f7ff 100%);
 }
+
+.agro-hero-bg {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(54, 161, 66, 0.18), transparent 45%),
+    radial-gradient(circle at 88% 12%, rgba(168, 119, 64, 0.12), transparent 45%),
+    radial-gradient(circle at 60% 95%, rgba(54, 161, 66, 0.14), transparent 55%),
+    linear-gradient(180deg, #f6fbf4 0%, #ffffff 60%, #faf6f1 100%);
+}
+
+.agro-grid-bg {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(rgba(54, 161, 66, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(54, 161, 66, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.agro-dark-bg {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(54, 161, 66, 0.25), transparent 45%),
+    radial-gradient(circle at 80% 70%, rgba(168, 119, 64, 0.18), transparent 50%),
+    linear-gradient(135deg, #0f1f12 0%, #142a18 60%, #1c5326 100%);
+}
