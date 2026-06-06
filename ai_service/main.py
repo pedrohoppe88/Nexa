@@ -103,12 +103,23 @@ _WMO = {
 def get_weather_forecast(city: str) -> str:
     """Busca a previsão do tempo dos próximos 7 dias para uma cidade. Retorna temperatura, chuva, vento e evapotranspiração (ETo) para ajudar em decisões de irrigação, plantio e colheita."""
     try:
+        # Limpa pontuation e extrai estado (ex: "Santa Maria - RS?" → city="Santa Maria", state="RS")
+        city_clean = re.sub(r'[\?\.\!]+$', '', city.strip())
+        state_match = re.search(r'\s*[-–]\s*([A-Z]{2})$', city_clean)
+        state_code = state_match.group(1) if state_match else None
+        city_query = re.sub(r'\s*[-–]\s*[A-Z]{2}$', '', city_clean).strip()
+
+        geo_params = {"name": city_query, "count": 5, "language": "pt", "format": "json"}
         geo = http_requests.get(
             "https://geocoding-api.open-meteo.com/v1/search",
-            params={"name": city, "count": 1, "language": "pt", "format": "json"},
+            params=geo_params,
             timeout=8,
         ).json()
-        results = geo.get("results")
+        all_results = geo.get("results") or []
+
+        # Prioriza resultado do Brasil (state_code indica origem BR)
+        results_br = [r for r in all_results if r.get("country_code") == "BR"]
+        results = results_br if state_code or results_br else all_results
         if not results:
             return f"Cidade '{city}' não encontrada. Tente com o nome completo ou cidade mais próxima."
 
