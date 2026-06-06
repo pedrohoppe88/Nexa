@@ -316,6 +316,8 @@ export default function Dashboard() {
   const [climaLoading, setClimaLoading] = useState(false)
   const [climaReply, setClimaReply] = useState<string | null>(null)
   const [climaError, setClimaError] = useState<string | null>(null)
+  const [aiModel, setAiModel] = useState<'local' | 'groq' | 'claude'>('groq')
+  const [pendingModel, setPendingModel] = useState<'claude' | null>(null)
 
   useEffect(() => {
     if (!token || climaCityLoaded) return
@@ -348,14 +350,17 @@ export default function Dashboard() {
         body: JSON.stringify({
           message: `Qual a previsão do tempo e recomendações agrícolas para ${climaCity.trim()}?`,
           phone: '',
-          model: 'groq',
+          model: aiModel,
         }),
         credentials: 'include',
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        if (res.status === 400 && String(data?.detail || '').includes('GROQ_API_KEY')) {
-          setClimaError('GROQ_API_KEY não configurada no backend. Configure a chave no arquivo .env para usar o Clima IA.')
+        const detail = String(data?.detail || '')
+        if (detail.includes('GROQ_API_KEY')) {
+          setClimaError('GROQ_API_KEY não configurada no backend. Configure a chave no arquivo .env.')
+        } else if (detail.includes('ANTHROPIC_API_KEY')) {
+          setClimaError('ANTHROPIC_API_KEY não configurada no backend. Configure a chave no arquivo .env.')
         } else {
           setClimaError('Não foi possível obter a previsão. Tente novamente.')
         }
@@ -797,7 +802,36 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <form onSubmit={onClimaSubmit} className="mt-4 flex gap-2">
+            {/* Seletor de modelo */}
+            <div className="mt-4 flex items-center gap-1.5">
+              {([
+                { key: 'local', label: 'Local', title: 'Busca semântica offline — grátis' },
+                { key: 'groq', label: 'Groq', title: 'Llama 3.3 via Groq — rápido e grátis' },
+                { key: 'claude', label: 'Claude', title: 'Claude 3 Haiku — usa créditos pagos ($5)' },
+              ] as const).map(({ key, label, title }) => (
+                <button
+                  key={key}
+                  type="button"
+                  title={title}
+                  onClick={() => {
+                    if (key === 'claude') { setPendingModel('claude') } else { setAiModel(key) }
+                  }}
+                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                    aiModel === key
+                      ? key === 'claude'
+                        ? 'border-amber-400 bg-amber-50 text-amber-700'
+                        : 'border-agro-500 bg-agro-50 text-agro-700'
+                      : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                  }`}
+                >
+                  {key === 'claude' && <span className="text-[9px] font-bold text-amber-500">$</span>}
+                  {label}
+                  {aiModel === key && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={onClimaSubmit} className="mt-3 flex gap-2">
               <input
                 data-testid="dashboard-clima-city-input"
                 className="input flex-1"
@@ -817,6 +851,41 @@ export default function Dashboard() {
                 {climaLoading ? 'Consultando...' : 'Consultar'}
               </button>
             </form>
+
+            {/* Dialog de confirmação do Claude */}
+            {pendingModel === 'claude' && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                  <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100">
+                    <span className="text-xl">⚠️</span>
+                  </div>
+                  <h3 className="text-center text-base font-bold text-slate-900">Usar Claude (Anthropic)?</h3>
+                  <p className="mt-2 text-center text-sm text-slate-500 leading-relaxed">
+                    O Claude consome créditos pagos da API Anthropic.{' '}
+                    <strong className="text-amber-700">O orçamento é de $5,00 USD</strong>, reservado para a apresentação final.
+                  </p>
+                  <p className="mt-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-center text-xs text-amber-700">
+                    Para testes rotineiros use <strong>Groq</strong> ou <strong>Local</strong>.
+                  </p>
+                  <div className="mt-5 flex gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setPendingModel(null)}
+                      className="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setAiModel('claude'); setPendingModel(null) }}
+                      className="flex-1 rounded-xl bg-amber-500 py-2.5 text-sm font-semibold text-white hover:bg-amber-600 transition-colors"
+                    >
+                      Confirmar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {climaError && (
               <div

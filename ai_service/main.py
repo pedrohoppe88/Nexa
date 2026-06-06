@@ -320,9 +320,8 @@ async def chat(req: ChatRequest):
         elif model_choice == "claude":
             if not anthropic_key:
                 raise HTTPException(status_code=400, detail="ANTHROPIC_API_KEY não configurada no backend.")
-            # Modelo barato claude-3-haiku-20240307 para economizar o limite de 5 dólares do usuário
             llm = ChatAnthropic(
-                model="claude-3-haiku-20240307",
+                model="claude-haiku-4-5-20251001",
                 anthropic_api_key=anthropic_key,
                 temperature=0.2
             )
@@ -339,7 +338,11 @@ async def chat(req: ChatRequest):
                 raise HTTPException(status_code=400, detail=f"Modelo '{model_choice}' não reconhecido e GROQ_API_KEY não disponível.")
 
         tools = [get_weather_forecast, get_product_stock, get_product_batches, search_semantic_catalog]
-        llm_with_tools = llm.bind_tools(tools)
+        # Claude 0.1.4 não implementa bind_tools — usa llm direto; o atalho de clima cobre o caso principal
+        if model_choice == "claude":
+            llm_with_tools = llm
+        else:
+            llm_with_tools = llm.bind_tools(tools)
 
         # Build prompt messages list
         system_msg = (
