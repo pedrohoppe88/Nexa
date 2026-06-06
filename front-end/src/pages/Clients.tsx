@@ -960,7 +960,7 @@ export default function Clients() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                     isActive
-                      ? 'bg-brand-50 text-brand-700'
+                      ? 'bg-agro-50 text-agro-700'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`
                 }
@@ -1031,7 +1031,7 @@ export default function Clients() {
               data-testid="app-user-info"
               className="hidden items-center gap-3 rounded-xl border border-slate-200 px-2.5 py-1.5 sm:flex"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-agro-600 text-xs font-bold text-white">
                 {initials}
               </div>
               <div className="leading-tight">
@@ -1095,7 +1095,7 @@ export default function Clients() {
               data-active={statusFilter === 'todos'}
               type="button"
               className={`card text-left transition hover:border-slate-300 ${
-                statusFilter === 'todos' ? 'border-brand-300 bg-brand-50/40' : ''
+                statusFilter === 'todos' ? 'border-agro-300 bg-agro-50/40' : ''
               }`}
               onClick={() => setStatusFilter('todos')}
             >
@@ -1109,7 +1109,7 @@ export default function Clients() {
               data-active={statusFilter === 'ativo'}
               type="button"
               className={`card text-left transition hover:border-slate-300 ${
-                statusFilter === 'ativo' ? 'border-brand-300 bg-brand-50/40' : ''
+                statusFilter === 'ativo' ? 'border-agro-300 bg-agro-50/40' : ''
               }`}
               onClick={() => setStatusFilter('ativo')}
             >
@@ -1123,7 +1123,7 @@ export default function Clients() {
               data-active={statusFilter === 'inativo'}
               type="button"
               className={`card text-left transition hover:border-slate-300 ${
-                statusFilter === 'inativo' ? 'border-brand-300 bg-brand-50/40' : ''
+                statusFilter === 'inativo' ? 'border-agro-300 bg-agro-50/40' : ''
               }`}
               onClick={() => setStatusFilter('inativo')}
             >

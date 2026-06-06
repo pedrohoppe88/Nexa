@@ -68,7 +68,7 @@ export default function App() {
       <div className="error-bg flex min-h-full flex-col items-center justify-center px-6 py-10">
         <Logo />
         <div className="mt-8 flex items-center gap-2 text-sm font-medium text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
+          <Loader2 className="h-4 w-4 animate-spin text-agro-600" />
           Verificando o sistema...
         </div>
       </div>

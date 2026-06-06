@@ -292,7 +292,7 @@ export default function WhatsApp() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                     isActive
-                      ? 'bg-brand-50 text-brand-700'
+                      ? 'bg-agro-50 text-agro-700'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`
                 }
@@ -360,7 +360,7 @@ export default function WhatsApp() {
               data-testid="app-user-info"
               className="hidden items-center gap-3 rounded-xl border border-slate-200 px-2.5 py-1.5 sm:flex"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-agro-600 text-xs font-bold text-white">
                 {initials}
               </div>
               <div className="leading-tight">
@@ -453,7 +453,7 @@ export default function WhatsApp() {
                       statusUi.tone === 'ok'
                         ? 'text-emerald-700'
                         : statusUi.tone === 'progress'
-                          ? 'text-brand-700'
+                          ? 'text-agro-700'
                           : statusUi.tone === 'bad'
                             ? 'text-rose-700'
                             : 'text-slate-700'
@@ -473,7 +473,7 @@ export default function WhatsApp() {
                     data-testid="whatsapp-qr-loading"
                     className="flex flex-col items-center justify-center gap-2 text-slate-500"
                   >
-                    <LoaderCircle className="h-10 w-10 animate-spin text-brand-600" />
+                    <LoaderCircle className="h-10 w-10 animate-spin text-agro-600" />
                     <div className="text-sm font-medium">Carregando</div>
                   </div>
                 ) : qrDataUrl ? (
