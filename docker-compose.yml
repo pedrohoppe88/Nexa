@@ -113,7 +113,7 @@ services:
       - "8001:8001"
     depends_on:
       - db
-      - backend
+      - core-service
     volumes:
       - ./ai_service:/app
 

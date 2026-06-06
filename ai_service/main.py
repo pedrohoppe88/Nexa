@@ -3,12 +3,13 @@ import logging
 import re
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from langchain_openai import ChatOpenAI
+from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_groq import ChatGroq
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
 from langfuse.callback import CallbackHandler
+from langchain_community.embeddings import HuggingFaceEmbeddings
 import psycopg
 
 # Configuração de logs
@@ -39,6 +40,10 @@ class ChatRequest(BaseModel):
     message: str
     phone: str
 
+class IndexProductRequest(BaseModel):
+    product_id: int
+    content: str
+
 def get_db_connection():
     """Retorna uma conexão direta com o banco de dados PostgreSQL."""
     db_name = os.environ.get("POSTGRES_DB", "nexa")
@@ -54,6 +59,22 @@ def get_db_connection():
         host=db_host,
         port=db_port
     )
+
+def get_embeddings_model():
+    """Retorna o modelo de embeddings (HuggingFace local gratuito ou OpenAI)."""
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    
+    if openai_key:
+        logger.info("Inicializando OpenAIEmbeddings (text-embedding-3-small com 384 dim)")
+        return OpenAIEmbeddings(
+            model="text-embedding-3-small",
+            openai_api_key=openai_key,
+            model_kwargs={"dimensions": 384}
+        )
+    else:
+        logger.info("Inicializando HuggingFaceEmbeddings local (all-MiniLM-L6-v2 com 384 dim)")
+        return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+
 
 @tool
 def get_product_stock(product_name: str) -> str:
@@ -86,6 +107,48 @@ def get_product_stock(product_name: str) -> str:
         logger.error(f"Erro ao consultar o estoque: {e}")
         return "Erro interno ao acessar o banco de dados de produtos."
 
+
+@tool
+def search_semantic_catalog(query: str) -> str:
+    """Busca informações e detalhes sobre produtos e recomendações agrícolas no catálogo usando busca semântica (vetores).
+    Útil para tirar dúvidas técnicas sobre os produtos ou encontrar itens por descrição ou utilidade."""
+    embedder = get_embeddings_model()
+    if not embedder:
+        return "Erro: Modelo de busca semântica não está configurado."
+    
+    try:
+        # Gera o embedding da consulta
+        query_vector = embedder.embed_query(query)
+        
+        # Conecta no banco e realiza a busca de similaridade de cosseno
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    select p.name, e.content, (e.embedding <=> %s::vector) as distance
+                    from public.product_embeddings e
+                    join public.products p on p.id = e.product_id
+                    where p.status = 'ativo' and (e.embedding <=> %s::vector) < 0.45
+                    order by distance asc
+                    limit 3
+                    """,
+                    [str(query_vector), str(query_vector)]
+                )
+                rows = cur.fetchall()
+                if not rows:
+                    return "Nenhuma informação relevante encontrada no catálogo vetorial para esta dúvida."
+                
+                results = []
+                for name, content, distance in rows:
+                    results.append(
+                        f"Produto: {name}\nDetalhes: {content}\n(Confiança Semântica: {1 - distance:.2%})"
+                    )
+                return "\n\n".join(results)
+    except Exception as e:
+        logger.error(f"Erro na busca semântica: {e}")
+        return "Erro interno ao realizar a busca semântica no banco de dados."
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "langfuse_connected": langfuse_handler is not None}
@@ -112,14 +175,15 @@ async def chat(req: ChatRequest):
         else:
             logger.info("Inicializando ChatOpenAI (gpt-4o-mini)")
             llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.3, openai_api_key=openai_key)
-        tools = [get_product_stock]
+        tools = [get_product_stock, search_semantic_catalog]
         
         # Define o prompt do agente
         prompt = ChatPromptTemplate.from_messages([
             (
                 "system",
                 "Você é o assistente virtual da Nexa-Agro. Você ajuda produtores agrícolas e compradores rurais. "
-                "Você tem acesso a ferramentas para verificar o estoque do catálogo do produtor rural em tempo real. "
+                "Você tem acesso a ferramentas para verificar o estoque do catálogo do produtor rural em tempo real "
+                "e também realizar buscas semânticas detalhadas no catálogo (útil para responder dúvidas sobre utilidade, recomendações e detalhes técnicos de produtos). "
                 "Seja simpático, objetivo e responda em português do Brasil de forma resumida."
             ),
             ("human", "{input}"),
@@ -140,3 +204,35 @@ async def chat(req: ChatRequest):
     except Exception as e:
         logger.exception("Falha na execução do agente de IA")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/ai/index-product")
+async def index_product(req: IndexProductRequest):
+    embedder = get_embeddings_model()
+    if not embedder:
+        logger.warning("Nenhum modelo de embeddings configurado. Pulando indexação.")
+        return {"ok": False, "detail": "Modelo de embeddings não configurado."}
+    
+    try:
+        # Gera o embedding
+        embedding = embedder.embed_query(req.content)
+        
+        # Conecta no banco e insere/atualiza
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    insert into public.product_embeddings (product_id, content, embedding)
+                    values (%s, %s, %s)
+                    on conflict (product_id)
+                    do update set content = excluded.content, embedding = excluded.embedding
+                    """,
+                    [req.product_id, req.content, embedding]
+                )
+                conn.commit()
+        
+        logger.info(f"Produto {req.product_id} indexado com sucesso!")
+        return {"ok": True, "detail": f"Produto {req.product_id} indexado com sucesso."}
+    except Exception as e:
+        logger.exception("Falha na indexação do produto")
+        raise HTTPException(status_code=500, detail=str(e))
+

@@ -34,6 +34,7 @@ def ensure_schema() -> bool:
                 sql_dir / "20_accounts_functions.sql",
                 sql_dir / "30_clients.sql",
                 sql_dir / "40_products.sql",
+                sql_dir / "50_embeddings.sql",
             ]
             for sql_path in sql_files:
                 cursor.execute(sql_path.read_text(encoding="utf-8"))
@@ -46,6 +47,7 @@ def ensure_schema() -> bool:
             sql_dir / "20_accounts_functions.sql",
             sql_dir / "30_clients.sql",
             sql_dir / "40_products.sql",
+            sql_dir / "50_embeddings.sql",
         ]
         for sql_path in sql_files:
             cursor.execute(sql_path.read_text(encoding="utf-8"))

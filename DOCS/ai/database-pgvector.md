@@ -23,7 +23,7 @@ CREATE TABLE public.product_embeddings (
     id SERIAL PRIMARY KEY,
     product_id INTEGER REFERENCES public.products(id) ON DELETE CASCADE,
     content TEXT NOT NULL, -- O texto original que gerou o embedding
-    embedding vector(1536) NOT NULL -- Vetor de 1536 dimensões (ex: text-embedding-3-small)
+    embedding vector(384) NOT NULL -- Vetor de 384 dimensões (ex: all-MiniLM-L6-v2 local ou OpenAI)
 );
 ```
 
