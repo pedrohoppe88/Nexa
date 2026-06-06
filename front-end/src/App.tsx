@@ -12,6 +12,7 @@ import Finance from './pages/Finance'
 import Plans from './pages/Plans'
 import WhatsApp from './pages/WhatsApp'
 import Logs from './pages/Logs'
+import Users from './pages/Users'
 import Status from './pages/Status'
 import ProtectedRoute from './components/ProtectedRoute'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -164,6 +165,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Logs />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/usuarios"
+          element={
+            <ProtectedRoute>
+              <Users />
             </ProtectedRoute>
           }
         />

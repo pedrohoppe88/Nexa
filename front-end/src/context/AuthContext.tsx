@@ -5,6 +5,7 @@ export type User = {
   name: string
   email: string
   company?: string
+  role: 'user' | 'super_admin'
 }
 
 type AuthContextValue = {

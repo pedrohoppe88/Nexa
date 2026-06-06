@@ -154,21 +154,44 @@ def _jwt_decode(token: str) -> dict | None:
     return payload
 
 
-def _access_token_for_account_id(account_id: int) -> str:
+def _access_token_for_account_id(account_id: int, role: str = "user") -> str:
     return _jwt_encode(
-        {"type": "access", "account_id": int(account_id), "sub": str(int(account_id))},
+        {
+            "type": "access",
+            "account_id": int(account_id),
+            "sub": str(int(account_id)),
+            "role": str(role),
+        },
         ttl_seconds=int(getattr(settings, "AUTH_ACCESS_TOKEN_TTL_SECONDS", 900)),
     )
 
 
-def _account_id_from_access_token(raw: str) -> int | None:
+def _account_id_from_access_token(raw: str) -> tuple[int, str] | None:
     payload = _jwt_decode(raw)
     if not payload:
         return None
     if payload.get("type") != "access":
         return None
     account_id = payload.get("account_id")
-    return int(account_id) if isinstance(account_id, int) else None
+    role = payload.get("role", "user")
+    if not isinstance(account_id, int):
+        return None
+    return int(account_id), str(role)
+
+
+def _account_id_from_bearer(request: HttpRequest) -> tuple[int, str] | None:
+    auth = request.headers.get("Authorization") or ""
+    token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
+    if not token:
+        return None
+    if len(token) > 4096 or "\x00" in token or _has_control_chars(token):
+        return None
+    res = _account_id_from_access_token(token)
+    if res:
+        # Inject into request for convenience
+        request.account_id, request.user_role = res
+        request.user_id = res[0]
+    return res
 
 
 def _is_strong_password(password: str) -> bool:
@@ -437,16 +460,6 @@ def _valid_iso_date(value: str) -> bool:
         return True
     except ValueError:
         return False
-
-
-def _account_id_from_bearer(request: HttpRequest) -> int | None:
-    auth = request.headers.get("Authorization") or ""
-    token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
-    if not token:
-        return None
-    if len(token) > 4096 or "\x00" in token or _has_control_chars(token):
-        return None
-    return _account_id_from_access_token(token)
 
 
 def _is_valid_password(password: str) -> bool:
@@ -893,8 +906,8 @@ def login_view(request: HttpRequest) -> JsonResponse:
             status=429,
         )
 
-    account_id = authenticate_account(email=email, password=password)
-    if account_id is None:
+    res = authenticate_account(email=email, password=password)
+    if res is None:
         retry_after = record_login_failure(
             identifier=email,
             max_attempts=max_attempts,
@@ -916,9 +929,10 @@ def login_view(request: HttpRequest) -> JsonResponse:
         create_audit_log(None, "security_alert", "WARNING", f"Login failed: {email}", ip_address=_client_ip(request), metadata={"email": email})
         return JsonResponse({"error": "invalid_credentials"}, status=401)
 
+    account_id, role = res
     clear_login_failures(identifier=email)
     user = get_account_by_id(account_id)
-    access_token = _access_token_for_account_id(account_id)
+    access_token = _access_token_for_account_id(account_id, role=role)
     existing_refresh = request.COOKIES.get("nexa_refresh") or ""
     if existing_refresh and _is_plausible_refresh_token(existing_refresh):
         revoke_refresh_token(token=existing_refresh)
@@ -959,7 +973,7 @@ def refresh_view(request: HttpRequest) -> JsonResponse:
         return response
 
     user = get_account_by_id(int(account_id))
-    access_token = _access_token_for_account_id(int(account_id))
+    access_token = _access_token_for_account_id(int(account_id), role=user.get("role", "user"))
     response = JsonResponse({"accessToken": access_token, "user": user})
     _no_store(response)
     _set_refresh_cookie(response, new_refresh)
@@ -1091,9 +1105,13 @@ def privacy_delete_view(request: HttpRequest) -> JsonResponse:
 
 
 def audit_logs_view(request: HttpRequest) -> JsonResponse:
-    account_id = _account_id_from_bearer(request)
-    if account_id is None:
+    res = _account_id_from_bearer(request)
+    if res is None:
         return JsonResponse({"error": "unauthorized"}, status=401)
+    
+    account_id, role = res
+    if role != "super_admin":
+        return JsonResponse({"error": "forbidden"}, status=403)
 
     if request.method != "GET":
         return JsonResponse({"error": "method_not_allowed"}, status=405)
@@ -1106,6 +1124,82 @@ def audit_logs_view(request: HttpRequest) -> JsonResponse:
 
     logs = list_audit_logs(account_id, limit)
     return JsonResponse({"logs": logs})
+
+
+@csrf_exempt
+def admin_users_view(request: HttpRequest) -> JsonResponse:
+    res = _account_id_from_bearer(request)
+    if res is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    
+    account_id, role = res
+    if role != "super_admin":
+        return JsonResponse({"error": "forbidden"}, status=403)
+
+    if request.method == "GET":
+        users = list_all_accounts()
+        return JsonResponse({"users": users})
+
+    if request.method == "POST":
+        data = _json_body(request)
+        email = str(data.get("email") or "").strip()
+        password = str(data.get("password") or "")
+        name = str(data.get("name") or "").strip()
+        company = str(data.get("company") or "").strip()
+        user_role = str(data.get("role") or "user")
+
+        if not _is_valid_email(email) or not _is_valid_name(name):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if not _is_valid_password(password):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        if user_role not in ("user", "super_admin"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+
+        try:
+            new_id = create_account(
+                email=email, 
+                password=password, 
+                name=name, 
+                company=company or None,
+                role=user_role
+            )
+            return JsonResponse({"id": new_id}, status=201)
+        except ValueError as exc:
+            if str(exc) == "email_exists":
+                return JsonResponse({"error": "email_exists"}, status=409)
+            return JsonResponse({"error": "server_error"}, status=500)
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def admin_user_detail_view(request: HttpRequest, target_id: int) -> JsonResponse:
+    res = _account_id_from_bearer(request)
+    if res is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    
+    account_id, role = res
+    if role != "super_admin":
+        return JsonResponse({"error": "forbidden"}, status=403)
+
+    if request.method == "DELETE":
+        # Can't delete self
+        if int(target_id) == account_id:
+            return JsonResponse({"error": "cannot_delete_self"}, status=400)
+        
+        ok = delete_account(account_id=int(target_id))
+        return JsonResponse({"ok": bool(ok)})
+
+    if request.method == "PATCH":
+        data = _json_body(request)
+        new_role = data.get("role")
+        if not new_role or new_role not in ("user", "super_admin"):
+            return JsonResponse({"error": "invalid_payload"}, status=400)
+        
+        ok = update_account_role(int(target_id), str(new_role))
+        return JsonResponse({"ok": bool(ok)})
+
+    return JsonResponse({"error": "method_not_allowed"}, status=405)
 
 
 

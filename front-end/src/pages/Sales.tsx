@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Calendar, Home, LogOut, Menu, MessageCircle, Package, History, Plus, Search, Settings, ShoppingBag, Trash2, TrendingUp, Users, Wallet, X } from 'lucide-react'
+import { Bell, Calendar, Home, LogOut, Menu, MessageCircle, Package, History, Plus, Search, Settings, ShoppingBag, Trash2, TrendingUp, Users, Wallet, X, UserCog } from 'lucide-react'
 import Logo from '../components/Logo'
 import { useAuth } from '../context/AuthContext'
 
@@ -49,14 +49,15 @@ type SaleRow = {
   notes: string | null
 }
 
-const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = [
+const navItems: Array<{ label: string; to?: string; icon: any; key: string; adminOnly?: boolean }> = [
   { label: 'Visão geral', icon: Home, to: '/dashboard', key: 'dashboard' },
   { label: 'Clientes', icon: Users, to: '/clientes', key: 'clientes' },
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
   { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
-  { label: 'Logs', icon: History, to: '/logs', key: 'logs' },
+  { label: 'Usuários', icon: UserCog, to: '/usuarios', key: 'usuarios', adminOnly: true },
+  { label: 'Logs', icon: History, to: '/logs', key: 'logs', adminOnly: true },
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]
@@ -470,7 +471,7 @@ export default function Sales() {
         </div>
 
         <nav data-testid="app-sidebar-nav" className="mt-8 space-y-1">
-          {navItems.map(({ label, icon: Icon, to, key }) =>
+          {navItems.filter(item => !item.adminOnly || user?.role === 'super_admin').map(({ label, icon: Icon, to, key }) =>
             to ? (
               <NavLink
                 key={label}

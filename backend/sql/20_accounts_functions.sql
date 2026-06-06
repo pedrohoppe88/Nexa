@@ -16,19 +16,20 @@ CREATE OR REPLACE FUNCTION public.create_account(
   p_email text,
   p_password text,
   p_name text,
-  p_company text
+  p_company text,
+  p_role text DEFAULT 'user'
 )
 RETURNS bigint
 LANGUAGE plpgsql
 AS $f$
 DECLARE
-  v_id bigint;
+  v_account_id bigint;
 BEGIN
-  INSERT INTO public.accounts (email, name, company, password_hash)
-  VALUES (p_email, p_name, p_company, crypt(p_password, gen_salt('bf', 12)))
-  RETURNING id INTO v_id;
+  INSERT INTO public.accounts (email, name, company, password_hash, role)
+  VALUES (p_email, p_name, p_company, crypt(p_password, gen_salt('bf', 10)), p_role)
+  RETURNING id INTO v_account_id;
 
-  RETURN v_id;
+  RETURN v_account_id;
 END;
 $f$;
 
@@ -37,15 +38,16 @@ CREATE OR REPLACE FUNCTION public.create_account(
   p_password text,
   p_name text,
   p_company text,
-  p_enc_key text
+  p_enc_key text,
+  p_role text DEFAULT 'user'
 )
 RETURNS bigint
 LANGUAGE plpgsql
 AS $f$
 DECLARE
-  v_id bigint;
+  v_account_id bigint;
 BEGIN
-  INSERT INTO public.accounts (email, name, company, company_enc, password_hash)
+  INSERT INTO public.accounts (email, name, company, company_enc, password_hash, role)
   VALUES (
     p_email,
     p_name,
@@ -55,11 +57,12 @@ BEGIN
       WHEN p_enc_key IS NULL OR p_enc_key = '' THEN NULL
       ELSE public.encrypt_text_aes256(p_company, p_enc_key)
     END,
-    crypt(p_password, gen_salt('bf', 12))
+    crypt(p_password, gen_salt('bf', 10)),
+    p_role
   )
-  RETURNING id INTO v_id;
+  RETURNING id INTO v_account_id;
 
-  RETURN v_id;
+  RETURN v_account_id;
 END;
 $f$;
 

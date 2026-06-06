@@ -18,6 +18,7 @@ ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS privacy_version text;
 ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS privacy_accepted_at timestamptz;
 ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS marketing_opt_in boolean NOT NULL DEFAULT false;
 ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS marketing_opt_in_at timestamptz;
+ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'user'; -- 'user', 'super_admin'
 
 CREATE TABLE IF NOT EXISTS public.refresh_tokens (
   id bigserial PRIMARY KEY,

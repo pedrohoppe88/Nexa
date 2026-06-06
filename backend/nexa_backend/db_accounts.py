@@ -6,19 +6,19 @@ from django.conf import settings
 from django.db import IntegrityError, connection
 
 
-def create_account(*, email: str, password: str, name: str, company: str | None) -> int:
+def create_account(*, email: str, password: str, name: str, company: str | None, role: str = "user") -> int:
     with connection.cursor() as cursor:
         try:
             enc_key = str(getattr(settings, "DATA_ENCRYPTION_KEY", "") or "").strip()
             if enc_key:
                 cursor.execute(
-                    "select public.create_account(%s, %s, %s, %s, %s)",
-                    [email, password, name, company, enc_key],
+                    "select public.create_account(%s, %s, %s, %s, %s, %s)",
+                    [email, password, name, company, enc_key, role],
                 )
             else:
                 cursor.execute(
-                    "select public.create_account(%s, %s, %s, %s)",
-                    [email, password, name, company],
+                    "select public.create_account(%s, %s, %s, %s, %s)",
+                    [email, password, name, company, role],
                 )
         except IntegrityError as exc:
             raise ValueError("email_exists") from exc
@@ -26,14 +26,26 @@ def create_account(*, email: str, password: str, name: str, company: str | None)
         return int(account_id)
 
 
-def authenticate_account(*, email: str, password: str) -> int | None:
+def authenticate_account(*, email: str, password: str) -> tuple[int, str] | None:
     with connection.cursor() as cursor:
-        cursor.execute("select account_id, ok from public.authenticate(%s, %s)", [email, password])
+        cursor.execute(
+            """
+            select a.id, a.role, (a.is_active AND a.password_hash = crypt(%s, a.password_hash)) AS ok
+            from public.accounts a
+            where a.email = %s
+            """,
+            [password, email]
+        )
         row = cursor.fetchone()
         if not row:
             return None
-        account_id, ok = row
-        return int(account_id) if ok else None
+        account_id, role, ok = row
+        
+        if ok:
+            # Update last login
+            cursor.execute("update public.accounts set last_login_at = now() where id = %s", [account_id])
+            return int(account_id), str(role)
+        return None
 
 
 def get_login_retry_after_seconds(*, identifier: str) -> int | None:
@@ -236,7 +248,8 @@ def get_account_by_id(account_id: int) -> dict:
                     when company is not null then company
                     when company_enc is not null then public.decrypt_text_aes256(company_enc, %s)
                     else null
-                  end as company
+                  end as company,
+                  role
                 from public.accounts
                 where id = %s
                 """,
@@ -244,20 +257,62 @@ def get_account_by_id(account_id: int) -> dict:
             )
         else:
             cursor.execute(
-                "select id, email, name, company from public.accounts where id = %s",
+                "select id, email, name, company, role from public.accounts where id = %s",
                 [account_id],
             )
         row = cursor.fetchone()
         if not row:
             return {"id": account_id}
 
-        id_, email, name, company = row
+        id_, email, name, company, role = row
         if name is None:
             name = str(email).split("@")[0]
-        user = {"id": int(id_), "email": str(email), "name": str(name)}
+        user = {"id": int(id_), "email": str(email), "name": str(name), "role": str(role)}
         if company:
             user["company"] = str(company)
         return user
+
+
+def list_all_accounts() -> list[dict]:
+    with connection.cursor() as cursor:
+        enc_key = str(getattr(settings, "DATA_ENCRYPTION_KEY", "") or "").strip()
+        if enc_key:
+            cursor.execute(
+                """
+                select
+                  id,
+                  email,
+                  name,
+                  case
+                    when company is not null then company
+                    when company_enc is not null then public.decrypt_text_aes256(company_enc, %s)
+                    else null
+                  end as company,
+                  role,
+                  is_active,
+                  created_at
+                from public.accounts
+                order by created_at desc
+                """,
+                [enc_key],
+            )
+        else:
+            cursor.execute(
+                "select id, email, name, company, role, is_active, created_at from public.accounts order by created_at desc"
+            )
+
+        columns = [col[0] for col in cursor.description]
+        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+def update_account_role(account_id: int, new_role: str) -> bool:
+    if new_role not in ("user", "super_admin"):
+        return False
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "update public.accounts set role = %s where id = %s", [new_role, int(account_id)]
+        )
+        return cursor.rowcount > 0
 
 
 def _hash_refresh_token(token: str) -> str:

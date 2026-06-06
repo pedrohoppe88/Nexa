@@ -24,6 +24,7 @@
 | 13 | [WhatsApp (Baileys)](./13-whatsapp.md) | Microserviço Node, integração HMAC, registro de compras por mensagem |
 | 14 | [Produtos](./14-products.md) | CRUD de produtos com SKU/barcode únicos por conta, estoque e categoria |
 | 15 | [Inventário](./15-inventory.md) | Gestão de estoque, lotes, FEFO, movimentações e alertas |
+| 16 | [Gerenciamento Administrativo](./16-admin-management.md) | Gestão de usuários, permissões e logs do sistema |
 | ai | [IA / Agente](./ai/README.md) | Agente conversacional com LangChain, Groq/OpenAI, RAG semântico |
 
 ---

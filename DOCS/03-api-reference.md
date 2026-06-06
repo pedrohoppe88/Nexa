@@ -255,6 +255,97 @@ Apaga a conta. **Exige confirmação por senha** no body.
 
 ---
 
+## Administrativo (Exclusivo Super Admin)
+
+### `GET /api/audit-logs`
+
+Retorna os logs de auditoria persistidos no banco.
+
+**Headers**: `Authorization: Bearer <accessToken>` (Requer papel `super_admin`)
+
+**Query Params**:
+- `limit`: Quantidade de logs (default 100, max 500).
+
+**Response — 200 OK**
+```json
+{
+  "logs": [
+    {
+      "id": 123,
+      "event_type": "security_alert",
+      "level": "WARNING",
+      "message": "Login failed: admin@nexa.com",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status_code": 401,
+      "ip_address": "172.19.0.1",
+      "user_agent": "Mozilla/5.0...",
+      "latency_ms": 45.2,
+      "metadata": { "email": "admin@nexa.com" },
+      "created_at": "2026-06-06T05:50:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/admin/users`
+
+Lista todos os usuários cadastrados no sistema.
+
+**Headers**: `Authorization: Bearer <accessToken>` (Requer papel `super_admin`)
+
+**Response — 200 OK**
+```json
+{
+  "users": [
+    {
+      "id": 1,
+      "email": "admin@nexa.com",
+      "name": "Admin",
+      "company": "Nexa Tech",
+      "role": "super_admin",
+      "is_active": true,
+      "created_at": "2026-06-01T10:00:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### `PATCH /api/admin/users/<id>`
+
+Atualiza o papel (`role`) de um usuário.
+
+**Headers**: `Authorization: Bearer <accessToken>` (Requer papel `super_admin`)
+
+**Request**
+```json
+{ "role": "super_admin" }
+```
+
+**Response — 200 OK**
+```json
+{ "ok": true }
+```
+
+---
+
+### `DELETE /api/admin/users/<id>`
+
+Exclui uma conta permanentemente. Não é possível excluir a própria conta.
+
+**Headers**: `Authorization: Bearer <accessToken>` (Requer papel `super_admin`)
+
+**Response — 200 OK**
+```json
+{ "ok": true }
+```
+
+---
+
 ## Clients
 
 > Todas as rotas exigem `Authorization: Bearer <accessToken>`. `account_id` vem **do token**, nunca do payload.

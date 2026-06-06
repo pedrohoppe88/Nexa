@@ -138,15 +138,43 @@ O front (`AuthContext.tsx`) define `ApiRequestError` e uma função `postJson` c
 - Backoff: `250ms * 2^attempt`.
 - Aplicado em `/api/auth/refresh` (2 retries) e `/api/auth/login` (1 retry). Útil ao subir `docker compose up`, quando o backend pode estar a milissegundos de aceitar conexões.
 
-## Admin access log (`AdminAccessLogMiddleware`)
+## Admin access log (`AdminAccessLogMiddleware` & `ApiAccessLogMiddleware`)
 
-Toda request em `/admin*` gera uma linha de log:
+Toda request em `/admin*` ou `/api/*` gera uma linha de log estruturada.
 
+### Admin Access
 ```
 admin_access method=GET path=/admin/ status=200 user=ana ip=10.0.0.1
 ```
 
-Útil para detectar tentativas de acesso ao admin.
+### API Access
+Registrado em `nexa_backend.middleware.ApiAccessLogMiddleware`:
+```
+api_access method=POST path=/api/auth/register status=200 account=1 user=1 role=super_admin ip=172.19.0.1 latency=1264.84ms agent=python-requests/2.34.2
+```
+
+### Alertas de Segurança (`security_alert`)
+Eventos críticos como falhas de autenticação, acessos negados (401/403) ou bloqueios de conta geram alertas específicos:
+- `type=unauthorized_access`: Acesso negado a rotas protegidas.
+- `type=login_failed`: Senha incorreta.
+- `type=login_lockout`: Conta bloqueada após 5 tentativas falhas.
+- `type=login_rate_limited`: IP/E-mail temporariamente impedido de tentar login.
+
+## Auditoria Persistente (`audit_logs`)
+
+Além dos logs em console/arquivo, eventos críticos são persistidos na tabela `public.audit_logs` para visualização no dashboard administrativo.
+- **Campos**: `event_type`, `level`, `message`, `method`, `path`, `status_code`, `ip_address`, `user_agent`, `latency_ms`, `metadata`.
+
+## Papéis e Permissões (RBAC)
+
+O sistema utiliza um modelo simples de dois níveis:
+
+| Papel (`role`) | Descrição |
+|----------------|-----------|
+| `user` (default) | Acesso às funcionalidades padrão (Clientes, Produtos, Vendas, Financeiro). |
+| `super_admin` | Acesso total, incluindo Gerenciamento de Usuários e visualização de Logs de Auditoria. |
+
+A validação é feita através do claim `role` no token JWT e verificada no backend antes de processar rotas administrativas (`/api/admin/*` e `/api/audit-logs`).
 
 ## Cookies em uso
 

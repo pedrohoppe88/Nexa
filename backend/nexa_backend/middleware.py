@@ -84,18 +84,20 @@ class ApiAccessLogMiddleware:
         if request.path.startswith("/api/"):
             account_id = getattr(request, "account_id", None)
             user_id = getattr(request, "user_id", None)
+            user_role = getattr(request, "user_role", "user")
             ip = str(request.META.get("REMOTE_ADDR") or "")
             user_agent = str(request.headers.get("User-Agent") or "")
             status_code = int(getattr(response, "status_code", 0) or 0)
 
             # Log no arquivo/console
             logger.info(
-                "api_access method=%s path=%s status=%s account=%s user=%s ip=%s latency=%.2fms agent=%s",
+                "api_access method=%s path=%s status=%s account=%s user=%s role=%s ip=%s latency=%.2fms agent=%s",
                 request.method,
                 request.path,
                 status_code,
                 account_id or "-",
                 user_id or "-",
+                user_role,
                 ip,
                 duration_ms,
                 user_agent,
