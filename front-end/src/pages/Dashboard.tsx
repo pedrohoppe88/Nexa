@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import React, { FormEvent, useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownRight,
@@ -166,6 +166,141 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
   { label: 'Relatórios', icon: TrendingUp, key: 'relatorios' },
   { label: 'Configurações', icon: Settings, key: 'configuracoes' },
 ]
+
+function conditionEmoji(desc: string): string {
+  const d = desc.toLowerCase()
+  if (d.includes('tempestade') && d.includes('granizo')) return '🌨️'
+  if (d.includes('tempestade')) return '⛈️'
+  if (d.includes('pancadas fortes')) return '🌩️'
+  if (d.includes('pancadas')) return '🌦️'
+  if (d.includes('chuva forte')) return '🌧️'
+  if (d.includes('chuva')) return '🌧️'
+  if (d.includes('garoa')) return '🌦️'
+  if (d.includes('neve')) return '❄️'
+  if (d.includes('neblina')) return '🌫️'
+  if (d.includes('nublado')) return '☁️'
+  if (d.includes('parcialmente') || d.includes('principalmente')) return '⛅'
+  if (d.includes('limpo')) return '☀️'
+  return '🌤️'
+}
+
+function tempColor(t: number): string {
+  if (t >= 35) return 'text-red-500'
+  if (t >= 28) return 'text-orange-400'
+  if (t >= 20) return 'text-amber-500'
+  if (t >= 10) return 'text-agro-600'
+  return 'text-sky-600'
+}
+
+function renderMd(text: string): React.ReactNode[] {
+  const inlineMd = (s: string): React.ReactNode[] =>
+    s.split(/(\*\*[^*]+\*\*)/).map((c, j) =>
+      c.startsWith('**') && c.endsWith('**')
+        ? <strong key={j} className="font-semibold text-slate-800">{c.slice(2, -2)}</strong>
+        : <span key={j}>{c}</span>
+    )
+
+  return text.split('\n').map((line, i) => {
+    if (!line.trim()) return <div key={i} className="h-1.5" />
+    if (/^\*\*[^*]+\*\*[:\s]*$/.test(line.trim()))
+      return <p key={i} className="font-semibold text-agro-700 text-sm mt-3 mb-0.5">{line.trim().replace(/\*\*/g, '')}</p>
+    if (line.match(/^[-•]\s/))
+      return (
+        <div key={i} className="flex gap-1.5 text-sm text-slate-600 leading-snug">
+          <span className="text-agro-400 mt-px shrink-0">•</span>
+          <span>{inlineMd(line.slice(2))}</span>
+        </div>
+      )
+    if (/^\d+\.\s/.test(line)) {
+      const m = line.match(/^(\d+)\.\s(.+)/)!
+      return (
+        <div key={i} className="flex gap-1.5 text-sm text-slate-600 leading-snug">
+          <span className="text-agro-400 font-medium min-w-[1rem] mt-px shrink-0">{m[1]}.</span>
+          <span>{inlineMd(m[2])}</span>
+        </div>
+      )
+    }
+    return <p key={i} className="text-sm text-slate-600 leading-relaxed">{inlineMd(line)}</p>
+  })
+}
+
+function ClimaReplyCard({ reply }: { reply: string }) {
+  const sepIdx = reply.indexOf('\n\n---\n')
+  const weatherRaw = sepIdx >= 0 ? reply.slice(0, sepIdx) : reply
+  const recsRaw = sepIdx >= 0 ? reply.slice(sepIdx + 6).trim() : ''
+
+  const weatherLines = weatherRaw.split('\n').filter(l => l.trim())
+  const headerLine = weatherLines[0] || ''
+  const cityDisplay = headerLine.replace(/📍\s*/, '').replace(/\s*—.*$/, '').trim()
+
+  const DAY_RE = /^(\w{3} \d{2}\/\d{2}):\s*(.+?)\s*\|\s*(-?\d+)~(-?\d+)°C\s*\|\s*Chuva:\s*([\d.]+)mm\s*\|\s*Vento:\s*([\d.]+)km\/h\s*\|\s*ETo:\s*([\d.]+)mm/
+  const days = weatherLines.slice(1).map(line => {
+    const m = line.match(DAY_RE)
+    if (!m) return null
+    return { label: m[1], desc: m[2], tmin: +m[3], tmax: +m[4], rain: +m[5], wind: +m[6], eto: +m[7] }
+  }).filter(Boolean) as { label: string; desc: string; tmin: number; tmax: number; rain: number; wind: number; eto: number }[]
+
+  return (
+    <div className="mt-4 space-y-3">
+      {/* Cabeçalho cidade */}
+      <div className="flex items-center gap-2">
+        <span className="text-base">📍</span>
+        <span className="font-semibold text-slate-800 text-sm">{cityDisplay}</span>
+        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-600">
+          Previsão 7 dias
+        </span>
+      </div>
+
+      {/* Cards dos dias */}
+      {days.length > 0 && (
+        <div className="grid grid-cols-7 gap-1">
+          {days.map((day, i) => (
+            <div
+              key={i}
+              className="flex flex-col items-center gap-0.5 rounded-xl border border-slate-100 bg-white px-1 py-2.5 shadow-sm text-center"
+            >
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-none">
+                {day.label.split(' ')[0]}
+              </span>
+              <span className="text-[9px] text-slate-400 leading-none mb-0.5">
+                {day.label.split(' ')[1]}
+              </span>
+              <span className="text-xl leading-none my-0.5">{conditionEmoji(day.desc)}</span>
+              <span className={`text-xs font-bold leading-none ${tempColor(day.tmax)}`}>
+                {day.tmax}°
+              </span>
+              <span className="text-[10px] text-slate-400 leading-none">{day.tmin}°</span>
+              {day.rain > 0 && (
+                <span className="text-[9px] text-sky-500 font-medium leading-none mt-1">
+                  💧{day.rain}
+                </span>
+              )}
+              <span className="text-[8px] text-earth-400 leading-none mt-0.5">
+                {day.eto}mm
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Legenda ETo */}
+      <p className="text-[10px] text-slate-400 italic">
+        ETo = evapotranspiração da lavoura — referência diária para irrigação (mm/dia)
+      </p>
+
+      {/* Recomendações */}
+      {recsRaw && (
+        <div className="rounded-xl border border-agro-100 bg-agro-50 px-4 py-3 space-y-0.5">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-sm">🌱</span>
+            <span className="text-sm font-semibold text-agro-800">Recomendações Agrícolas</span>
+          </div>
+          {renderMd(recsRaw)}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function Dashboard() {
   const { user, logout, token } = useAuth()
@@ -693,11 +828,8 @@ export default function Dashboard() {
             )}
 
             {climaReply && (
-              <div
-                data-testid="dashboard-clima-reply"
-                className="mt-4 rounded-xl border border-sky-100 bg-sky-50 px-4 py-4 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed"
-              >
-                {climaReply}
+              <div data-testid="dashboard-clima-reply">
+                <ClimaReplyCard reply={climaReply} />
               </div>
             )}
           </section>
