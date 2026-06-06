@@ -48,7 +48,7 @@ services:
   # PRODUCT SERVICE (Independent Microservice)
   product-service:
     build:
-      context: ./services/products
+      context: ./services/products/backend
       dockerfile: Dockerfile
     container_name: nexa-product-service
     env_file:
@@ -60,7 +60,7 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - ./services/products:/app
+      - ./services/products/backend:/app
 
   front-end:
     build:
