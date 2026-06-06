@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, re_path
 from nexa_backend.views import (
     health,
     products_view,
@@ -6,7 +6,7 @@ from nexa_backend.views import (
 )
 
 urlpatterns = [
-    path("api/health", health),
-    path("api/products", products_view),
-    path("api/products/<int:product_id>", product_detail_view),
+    re_path(r"^api/health/?$", health),
+    re_path(r"^api/products/?$", products_view),
+    re_path(r"^api/products/(?P<product_id>\d+)/?$", product_detail_view),
 ]
