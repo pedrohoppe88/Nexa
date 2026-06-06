@@ -23,7 +23,13 @@ CREATE EXTENSION IF NOT EXISTS citext;
        │
        ├──< clients ───< client_purchases
        │
-       ├──< products
+       ├──< products ───< product_batches ───< inventory_movements
+       │        │
+       │        ├──< inventory_alerts
+       │        │
+       │        └──< inventory_movements (sem lote)
+       │
+       ├──< inventory_loss_reasons
        │
        └─ (identifier=email) ─── login_throttles
 ```
@@ -423,10 +429,69 @@ type DashboardSummaryDTO = {
 
 ---
 
+## Tabelas de inventário
+
+> DDL em `services/inventory/sql/50_inventory.sql`. Schema detalhado e regras de negócio em [15-inventory.md](./15-inventory.md).
+
+### `public.product_batches`
+
+| Coluna            | Tipo                                | Notas |
+|-------------------|-------------------------------------|-------|
+| `id`              | `bigserial PK`                      | |
+| `account_id`      | `bigint NOT NULL`                   | multi-tenant |
+| `product_id`      | `bigint NOT NULL`                   | |
+| `batch_number`    | `text NOT NULL`                     | identificador do lote |
+| `harvest_year`    | `integer`                           | safra (opcional) |
+| `expiration_date` | `date`                              | validade; `NULL` = sem validade |
+| `location`        | `text`                              | localização física |
+| `quantity`        | `numeric(12, 3) NOT NULL DEFAULT 0` | CHECK >= 0 |
+| `created_at`      | `timestamptz NOT NULL DEFAULT now()`| |
+| `updated_at`      | `timestamptz NOT NULL DEFAULT now()`| |
+
+### `public.inventory_movements`
+
+| Coluna       | Tipo                                | Notas |
+|--------------|-------------------------------------|-------|
+| `id`         | `bigserial PK`                      | |
+| `account_id` | `bigint NOT NULL`                   | |
+| `product_id` | `bigint NOT NULL`                   | |
+| `batch_id`   | `bigint REFERENCES product_batches(id)` | opcional |
+| `type`       | `text NOT NULL`                     | CHECK IN (`entrada`, `saida_venda`, `ajuste_manual`, `perda`, `devolucao`) |
+| `quantity`   | `numeric(12, 3) NOT NULL`           | positivo = entrada, negativo = saída |
+| `reason`     | `text`                              | justificativa (RN-019) |
+| `user_id`    | `bigint`                            | quem realizou (RN-019) |
+| `created_at` | `timestamptz NOT NULL DEFAULT now()`| |
+
+### `public.inventory_alerts`
+
+| Coluna        | Tipo                                | Notas |
+|---------------|-------------------------------------|-------|
+| `id`          | `bigserial PK`                      | |
+| `account_id`  | `bigint NOT NULL`                   | |
+| `product_id`  | `bigint NOT NULL`                   | |
+| `type`        | `text NOT NULL`                     | `estoque_minimo`, `validade_proxima`, `vencido` |
+| `message`     | `text NOT NULL`                     | |
+| `is_resolved` | `boolean NOT NULL DEFAULT false`    | |
+| `created_at`  | `timestamptz NOT NULL DEFAULT now()`| |
+
+### `public.inventory_loss_reasons`
+
+| Coluna        | Tipo                                | Notas |
+|---------------|-------------------------------------|-------|
+| `id`          | `bigserial PK`                      | |
+| `account_id`  | `bigint NOT NULL`                   | multi-tenant |
+| `name`        | `text NOT NULL`                     | 1–100 chars (CHECK) |
+| `description` | `text`                              | |
+| `is_active`   | `boolean NOT NULL DEFAULT true`     | |
+| `created_at`  | `timestamptz NOT NULL DEFAULT now()`| |
+| `updated_at`  | `timestamptz NOT NULL DEFAULT now()`| |
+
+---
+
 ## Regras importantes
 
 - **Senhas**: nunca trafegam fora do par `views.py → db_accounts → função SQL`. O hash é gerado no banco.
-- **Multi-tenancy**: por `account_id`, presente em `clients` e `client_purchases`. **Sempre** filtrar.
+- **Multi-tenancy**: por `account_id`, presente em `clients`, `client_purchases`, `products` e tabelas de inventário. **Sempre** filtrar.
 - **Soft delete**: não há. `delete_account` / `delete_client` são hard delete; `ON DELETE CASCADE` propaga.
 - **Datas**: sempre `timestamptz` (ou `date` para `birth_date`); nunca `timestamp` sem timezone.
 - **E-mail**: `citext` para evitar duplicatas por diferença de caixa.

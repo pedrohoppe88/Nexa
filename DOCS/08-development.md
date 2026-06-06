@@ -8,62 +8,31 @@
 
 ---
 
-## Caminho A — Tudo via Docker compose (recomendado)
+## Subindo o ambiente completo
 
-```bash
-git clone <repo-url> Nexa-Solution
-cd Nexa-Solution
+A arquitetura é baseada em **Microserviços**. Use o Docker Compose para subir todos os componentes:
 
-cp .env.example .env                 # ajustar se quiser
-
-docker compose up -d
-docker compose logs -f core-service  # acompanhar o bootstrap (ensure_schema)
+```powershell
+# Sobe Gateway, DB, Auth, Clients, Products, Core e WhatsApp
+docker compose up -d --build
 ```
 
-- API (via gateway): `http://localhost:8000`
-- Front: `http://localhost:5173`
-- Postgres: `localhost:65091` (no host) / `db:5432` (na rede do compose)
+### Componentes e Portas
 
-Comandos úteis:
-
-```bash
-docker compose up -d                       # subir tudo
-docker compose down                        # parar
-docker compose down -v                     # apagar volume do DB também
-docker compose restart core-service         # reiniciar só a API (core)
-docker compose exec core-service bash       # shell no container core
-docker compose exec db psql -U nexa        # psql no DB
-docker compose logs -f front-end           # logs do Vite
-```
-
-> **Hot reload está ativo**: alterações em `services/` e `front-end/` recarregam automaticamente (volumes montados + `runserver` + `vite dev`). O microserviço `whatsapp` **não** tem hot reload (Node sem nodemon); `docker compose restart whatsapp` após editar.
-
-### Pareando o WhatsApp (primeira execução)
-
-```bash
-# 1. Garanta que WHATSAPP_SHARED_SECRET está setado no .env (qualquer string longa serve em dev)
-docker compose up -d whatsapp
-
-# 2. Acompanhe os logs até aparecer "whatsapp_qr" — a string crua do QR vai aparecer no log
-docker compose logs -f whatsapp
-
-# 3. Mais prático: pegue o QR via API
-curl http://localhost:3001/qr
-# {"qr": "2@AbCdEf..."}
-
-# 4. Cole esse texto em qualquer gerador de QR (ou abra /whatsapp no front e a página já renderiza)
-#    No celular: WhatsApp → Configurações → Aparelhos conectados → Conectar aparelho → escanear
-
-# 5. Quando pareado, /health vai mostrar state: "open"
-curl http://localhost:3001/health
-# {"ok": true, "state": "open"}
-```
-
-O `auth_state/` persiste no volume `nexa_whatsapp_auth` — não precisa parear de novo entre restarts. Só se você fizer `docker compose down -v`.
+| Serviço | Pasta | Porta Interna | Rota Gateway (8000) |
+| :--- | :--- | :--- | :--- |
+| **Gateway** | `./gateway` | 80 | - |
+| **Auth** | `./services/auth` | 8000 | `/api/auth/*` |
+| **Clients** | `./services/clients` | 8000 | `/api/clients/*` |
+| **Products** | `./services/products` | 8000 | `/api/products/*` |
+| **Inventory** | `./services/inventory` | 8000 | `/api/inventory/*` |
+| **Core** | `./services/core` | 8000 | `/api/sales`, `/api/dashboard`, `/api/whatsapp/*`, `/api/docs` |
+| **WhatsApp**| `./whatsapp` | 3001 | (interno, acessado via Core) |
+| **Front-end**| `./front-end` | 5173 | (Direto no 5173) |
 
 ---
 
-## Caminho B — Nativo (sem container, exceto DB)
+## Desenvolvimento de Microserviços (Django)
 
 > O modo nativo é útil para testar rápido, mas a arquitetura atual usa **gateway + microserviços**. Para desenvolvimento completo e com roteamento `/api/*` unificado (incluindo `/api/products`), use o Caminho A (Docker compose).
 
@@ -101,8 +70,11 @@ gateway/
 └── nginx.conf                    # roteamento /api/* → serviços
 
 services/
-├── core/                         # auth, clients, sales, dashboard, whatsapp proxy, docs
-└── products/                     # products (CRUD)
+├── auth/                         # login, registro, JWT, refresh
+├── clients/                      # gestão de clientes e CRM
+├── products/                     # catálogo de produtos (CRUD)
+├── inventory/                    # estoque, lotes, FEFO, alertas
+└── core/                         # vendas, dashboard, whatsapp proxy, docs
 
 front-end/
 ├── Dockerfile
@@ -118,6 +90,7 @@ front-end/
     │   ├── ErrorBoundary.tsx     # captura erros de render → tela 500
     │   ├── ProtectedRoute.tsx
     │   └── Logo.tsx
+    ├── pages/Landing.tsx         # landing page pública (/)
     ├── pages/Login.tsx
     ├── pages/Register.tsx
     ├── pages/Dashboard.tsx       # GET /api/dashboard/summary

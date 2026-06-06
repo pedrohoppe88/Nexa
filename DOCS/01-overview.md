@@ -19,14 +19,14 @@
 
 **O que existe hoje** (domínios funcionais):
 
-- **Auth** — registro, login, refresh rotativo, logout, `me`.
-- **Privacy/LGPD** — consentimentos versionados, deleção de conta.
-- **Clients** — CRUD de clientes (multi-tenant por `account_id`) + tracking de compras (`client_purchases`), com métricas agregadas (ticket médio, recorrência, última compra). `total_spend_cents` e `last_contact_at` em `clients` são mantidos automaticamente pelas operações de compra.
-- **Sales** — listagem unificada (`GET /api/sales`) de todas as compras do account, com busca textual, filtros por cliente/data e paginação.
-- **Dashboard** — KPIs agregados (`GET /api/dashboard/summary`): receita do mês, qtd de vendas, ticket médio, série de 12 meses, top 8 vendas recentes.
-- **Products** — CRUD de produtos (`/api/products` + `/api/products/:id`), multi-tenant por `account_id`. SKU e barcode com índices únicos parciais (case-insensitive para SKU). Detalhes em [14-products.md](./14-products.md).
-- **WhatsApp** — integração via microserviço Node (Baileys). Permite parear conta (QR), enviar mensagens autenticadas e **registrar compras automaticamente** quando o cliente envia `pedido <valor>` no WhatsApp. Comunicação Django↔Node via HMAC-SHA256 compartilhado. Detalhes em [13-whatsapp.md](./13-whatsapp.md).
-- **Docs** — OpenAPI 3.0.3 + Swagger UI servidos pelo próprio Django. Existem **dois conjuntos coexistentes** de rotas (ver [redundância de docs](#redundancia-de-docs)).
+- **Auth** (`services/auth`) — registro, login, refresh rotativo, logout, `me`. Identidade central do sistema.
+- **Clients** (`services/clients`) — CRUD de clientes (multi-tenant por `account_id`) + tracking de compras (`client_purchases`), com métricas agregadas (ticket médio, recorrência, última compra). `total_spend_cents` e `last_contact_at` em `clients` são mantidos automaticamente pelas operações de compra.
+- **Products** (`services/products`) — CRUD de produtos.
+- **Inventory** (`services/inventory`) — Gestão de estoque, lotes, FEFO e alertas.
+- **Core** (`services/core`) — Vendas, Dashboard e WhatsApp.
+- **Privacy/LGPD** — consentimentos versionados, deleção de conta (integrado ao Core).
+- **WhatsApp** — integração via microserviço Node (Baileys). Detalhes em [13-whatsapp.md](./13-whatsapp.md).
+- **Docs** — OpenAPI 3.0.3 + Swagger UI centralizados.
 
 **O que ainda NÃO existe**:
 
@@ -42,53 +42,16 @@
 
 ```
 gateway/                            # API gateway (Nginx)
-└── nginx.conf                      # roteamento /api/* → core-service/product-service
+└── nginx.conf                      # roteamento /api/* → microserviços específicos
 
 services/                           # microserviços Django (Python 3.12)
-├── core/                           # Auth, Privacy, Clients, Sales, Dashboard, WhatsApp proxy, Docs
-│   ├── manage.py
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   ├── sql/
-│   │   ├── 00_extensions.sql
-│   │   ├── 10_accounts.sql
-│   │   ├── 20_accounts_functions.sql
-│   │   ├── 30_clients.sql
-│   │   └── 40_products.sql
-│   └── nexa_backend/
-│       ├── settings.py
-│       ├── urls.py
-│       ├── views.py
-│       ├── openapi.py
-│       ├── middleware.py
-│       ├── db_accounts.py
-│       ├── db_clients.py
-│       ├── db_products.py
-│       ├── db_bootstrap.py
-│       ├── env.py
-│       └── asgi.py / wsgi.py
-└── products/                        # Products (CRUD)
-    └── backend/
-        ├── manage.py
-        ├── requirements.txt
-        ├── Dockerfile
-        ├── sql/                     # mesmo bootstrap idempotente
-        └── nexa_backend/
-            ├── settings.py
-            ├── urls.py
-            ├── views.py
-            ├── middleware.py
-            ├── db_products.py
-            └── ...
+├── auth/                           # Login, Registro, JWT Identity Provider
+├── clients/                        # Gestão de Clientes e CRM
+├── products/                       # Catálogo de Produtos
+├── inventory/                      # Gestão de Estoque (Lotes, FEFO, Alertas)
+├── core/                           # Vendas, Dashboard, WhatsApp Proxy e Docs
 
 whatsapp/                           # microserviço Node 20 (Baileys)
-├── index.js                        # Express + Baileys + Pino
-├── auth_state/                     # SECRETO — credenciais da sessão WA (não commitado)
-├── package.json
-├── Dockerfile
-└── .env / .env.example
-
-backend/                            # legado (API Django monolítica)
 └── ...
 ```
 
@@ -104,6 +67,8 @@ Em vez de `manage.py migrate` para o schema de domínio, usamos um bootstrap ded
      2. `10_accounts.sql`
      3. `20_accounts_functions.sql`
      4. `30_clients.sql`
+     5. `40_products.sql`
+     6. `50_inventory.sql` (lotes, movimentações, alertas, motivos de perda)
 3. Os SQLs usam `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` / `CREATE OR REPLACE FUNCTION` — seguros para rodar a cada boot.
 
 > **Implicação**: alterações de schema vão em **novos `ALTER TABLE IF NOT EXISTS`** dentro do SQL apropriado, ou em um novo arquivo numerado adicionado à lista de `ensure_schema()`. Não usar `manage.py makemigrations` para essas tabelas.
@@ -154,8 +119,8 @@ Detalhes em [11-clients.md](./11-clients.md).
 ┌──────────────────────────────────┐
 │ Front-end (React, Vite)          │
 │ container: nexa-front-end:5173   │
-│ rotas: /dashboard /clientes      │
-│        /vendas /whatsapp         │
+│ rotas: / /dashboard /clientes    │
+│   /vendas /produtos /whatsapp    │
 └────────────────┬─────────────────┘
                  │ HTTP/JSON  (cookie nexa_refresh em /api/auth)
                  ▼
@@ -163,42 +128,29 @@ Detalhes em [11-clients.md](./11-clients.md).
 │ Gateway (Nginx)                  │
 │ container: nexa-gateway:80       │
 │ expõe: http://localhost:8000     │
-│ roteia /api/*                    │
-└───────────────┬──────────────────┘
-                │
-     ┌──────────┴──────────┐
-     ▼                     ▼
-┌──────────────────────────────────┐         ┌──────────────────────────────────┐
-│ Core Service (Django)            │  HMAC   │ Baileys (microserviço Node)      │
-│ container: nexa-core-service     │◄───────►│ container: nexa-whatsapp:3001    │
-│ auth/clients/sales/dashboard     │  ↑↓     │ Express + @whiskeysockets/baileys│
-│ docs (/api/schema, /api/docs)    │ X-Nexa- │ Volume: nexa_whatsapp_auth →     │
-│ whatsapp proxy (/api/whatsapp)   │ Signa-  │   /app/auth_state (SECRETO)      │
-└────────────────┬─────────────────┘ ture    └────────────────┬─────────────────┘
-                 │                                            │
-                 │                                            ▼
-                 │                                  ┌───────────────────────────┐
-                 │                                  │ API Oficial do WhatsApp   │
-                 │                                  │ (servidores da Meta)      │
-                 │                                  └───────────────────────────┘
-                 │
-                 ▼
-┌──────────────────────────────────┐
-│ Product Service (Django)         │
-│ container: nexa-product-service  │
-│ /api/products/*                  │
-└────────────────┬─────────────────┘
-                 │
-                 ▼
-┌──────────────────────────────────┐
-│ PostgreSQL 16                    │
-│ container: nexa-postgres         │
-│ accounts, refresh_tokens,        │
-│ login_throttles,                 │
-│ clients, client_purchases        │
-│ pgcrypto: bcrypt, AES-256        │
-│ citext: e-mails case-insensitive │
-└──────────────────────────────────┘
+│ roteia /api/* → microserviços    │
+└──────────┬───────────────────────┘
+           │
+     ┌─────┼─────────┬──────────────┬──────────────┐
+     ▼     ▼         ▼              ▼              ▼
+┌────────┐┌─────────┐┌────────────┐┌────────────┐┌────────────┐
+│Auth    ││Clients  ││Products    ││Inventory   ││Core        │
+│Service ││Service  ││Service     ││Service     ││Service     │
+│        ││         ││            ││            ││            │
+│/auth/* ││/clients ││/products/* ││/inventory  ││/sales      │
+│        ││  /*     ││            ││  /*        ││/dashboard  │
+│        ││         ││            ││            ││/whatsapp/* │
+│        ││         ││            ││            ││/docs       │
+└────────┘└─────────┘└────────────┘└────────────┘└─────┬──────┘
+     │         │           │             │             │
+     └─────────┴───────────┴─────────────┴─────────────┘
+                           │                     HMAC
+                           ▼                     ↕
+              ┌──────────────────────┐   ┌──────────────────────┐
+              │ PostgreSQL 16        │   │ Baileys (Node)       │
+              │ nexa-postgres:5432   │   │ nexa-whatsapp:3001   │
+              │ pgcrypto, citext     │   │ Express + Baileys    │
+              └──────────────────────┘   └──────────────────────┘
 ```
 
 ## Redundância de docs

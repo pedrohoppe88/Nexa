@@ -157,7 +157,9 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
   2. `sql/10_accounts.sql`
   3. `sql/20_accounts_functions.sql`
   4. `sql/30_clients.sql`
-- Para uma nova tabela / coluna, adicionar `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` em um arquivo numerado (`40_*.sql`) e registrar em `db_bootstrap.ensure_schema()`.
+  5. `sql/40_products.sql`
+  6. `sql/50_inventory.sql`
+- Para uma nova tabela / coluna, adicionar `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` em um arquivo numerado (`60_*.sql`) e registrar em `db_bootstrap.ensure_schema()`.
 - Remoções e renames precisam de planejamento (sem migrate "para baixo" automático).
 
 ## Checklist de produção
@@ -179,6 +181,8 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
 - [ ] Healthcheck do orquestrador apontando para `GET /api/health`
 - [ ] Verificar que `503 service_unavailable` está sendo capturado/alertado quando o DB cai
 - [ ] `WHATSAPP_SHARED_SECRET` gerado por ambiente (≥ 48 chars) e armazenado em secret manager
+- [ ] Se usando IA: `GROQ_API_KEY` (e opcionalmente `OPENAI_API_KEY`) configurados em secret manager
+- [ ] Se usando IA: `AI_SERVICE_BASE_URL` apontando para o container/serviço do `ai_service`
 - [ ] Volume do `auth_state` do WhatsApp **com backup** (perda = repareamento manual via QR; é literalmente a sessão WA)
 - [ ] Porta 3001 do microserviço WhatsApp **NÃO** exposta publicamente — apenas na rede interna. Em prod, remover `ports: ["3001:3001"]` ou colocar atrás de WAF
 
