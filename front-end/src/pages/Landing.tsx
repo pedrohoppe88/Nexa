@@ -12,6 +12,7 @@ import {
   BarChart3,
   ShieldCheck,
   Leaf,
+  TreeDeciduous,
   CheckCircle2,
   Menu,
   X,
@@ -243,7 +244,7 @@ function TrustStrip() {
     { icon: Tractor, label: 'Milho' },
     { icon: Leaf, label: 'Trigo' },
     { icon: Factory, label: 'Beneficiamento' },
-    { icon: Sun, label: 'Pecuária' },
+    { icon: TreeDeciduous, label: 'Oliveira' },
   ]
   return (
     <section className="bg-white">
@@ -608,7 +609,7 @@ function Diferenciais() {
               <br /> feita pro agro do Sul.
             </h2>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85">
-              Conhecemos a realidade da soja, do arroz e da pecuária da região central do RS.
+              Conhecemos a realidade da soja, do arroz e da olivicultura da região central do RS.
               Construímos uma ferramenta que cabe no celular do produtor e na régua da indústria.
             </p>
 
