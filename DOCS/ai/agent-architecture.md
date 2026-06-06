@@ -6,7 +6,7 @@ O microsserviço de IA (`ai_service`) é estruturado em torno do framework **Lan
 
 ## 🧩 Modelo de Tomada de Decisão (ReAct Agent)
 
-O agente utiliza uma estrutura baseada em **OpenAI Tools Agent** (adaptada para funcionar nativamente tanto no GPT da OpenAI quanto no Llama do Groq). Ele decide se precisa consultar ferramentas externas com base na mensagem do cliente ou se pode responder diretamente.
+O agente utiliza uma estrutura baseada em **Tool Calling Agent** (adaptada para funcionar nativamente tanto no GPT da OpenAI quanto no Llama do Groq). Ele decide se precisa consultar ferramentas externas com base na mensagem do cliente ou se pode responder diretamente.
 
 ---
 
@@ -14,7 +14,7 @@ O agente utiliza uma estrutura baseada em **OpenAI Tools Agent** (adaptada para 
 
 No arquivo [main.py](file:///c:/Users/Brayan/Desktop/Nexa-Solution/ai_service/main.py#L93-L124), o serviço avalia as variáveis de ambiente em tempo real a cada requisição no endpoint `/api/ai/chat`:
 
-1. **Groq (Llama 3.1)**: Se `GROQ_API_KEY` estiver configurada, inicializa `ChatGroq(model="llama-3.1-70b-versatile")`.
+1. **Groq (Llama 3.3)**: Se `GROQ_API_KEY` estiver configurada, inicializa `ChatGroq(model="llama-3.3-70b-versatile")`.
 2. **OpenAI (GPT-4o-Mini)**: Se `GROQ_API_KEY` estiver ausente mas `OPENAI_API_KEY` estiver presente, inicializa `ChatOpenAI(model="gpt-4o-mini")`.
 3. **Modo Mock (Fallback de Testes)**: Se nenhuma chave estiver configurada, o endpoint retorna uma resposta estática amigável avisando sobre a falta de configuração.
 

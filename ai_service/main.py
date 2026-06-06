@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 from langchain_groq import ChatGroq
-from langchain.agents import AgentExecutor, create_openai_tools_agent
+from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
 from langfuse.callback import CallbackHandler
@@ -107,8 +107,8 @@ async def chat(req: ChatRequest):
     try:
         # Inicializa o LLM com suporte a ferramentas (Tools)
         if groq_key:
-            logger.info("Inicializando ChatGroq (llama-3.1-70b-versatile)")
-            llm = ChatGroq(model="llama-3.1-70b-versatile", temperature=0.3, groq_api_key=groq_key)
+            logger.info("Inicializando ChatGroq (llama-3.3-70b-versatile)")
+            llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.3, groq_api_key=groq_key)
         else:
             logger.info("Inicializando ChatOpenAI (gpt-4o-mini)")
             llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.3, openai_api_key=openai_key)
@@ -127,7 +127,7 @@ async def chat(req: ChatRequest):
         ])
         
         # Criação do agente LangChain
-        agent = create_openai_tools_agent(llm, tools, prompt)
+        agent = create_tool_calling_agent(llm, tools, prompt)
         agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
         
         # Passa os callbacks do Langfuse se estiverem ativos
