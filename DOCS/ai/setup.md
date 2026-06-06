@@ -1,66 +1,178 @@
-# ⚙️ Configuração e Execução do Ambiente de IA
+# Configuração e Uso do Módulo de IA (Clima IA)
 
-Este guia orienta sobre como configurar as variáveis de ambiente, inicializar os contêineres Docker e monitorar os logs do microsserviço de IA no **Nexa-Agro**.
+Este guia cobre tudo que você precisa para rodar e testar o módulo de IA do Nexa-Solution localmente.
 
 ---
 
-## 🔑 Variáveis de Ambiente (.env)
+## Pré-requisitos
 
-O arquivo `.env` localizado na raiz do projeto é compartilhado entre os serviços. Certifique-se de configurar as seguintes variáveis para o módulo de IA:
+- Docker e Docker Compose instalados
+- Arquivo `.env` configurado na raiz do projeto (veja abaixo)
+
+---
+
+## 1. Configurar o `.env`
+
+Copie o arquivo de exemplo e preencha as variáveis obrigatórias:
 
 ```bash
-# ==========================================
-# INTEGRAÇÃO DE INTELIGÊNCIA ARTIFICIAL
-# ==========================================
+cp .env.example .env
+```
 
-# Ativa ou desativa o repasse de mensagens do WhatsApp para a IA
-WHATSAPP_USE_AI=true
+### Variável obrigatória para o Clima IA
 
-# URL interna onde o Django se comunica com o FastAPI de IA
-AI_SERVICE_BASE_URL=http://ai-service:8001
+```env
+GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxx
+```
 
-# Chave da API do Groq (Recomendado: Gratuito, rápido e ideal para o hackathon)
-GROQ_API_KEY=gsk_suachaveaqui...
+> **Onde obter:** Crie uma conta gratuita em [console.groq.com](https://console.groq.com), vá em **API Keys** e gere uma chave. O plano gratuito é suficiente para desenvolvimento e testes.
 
-# Chave da API da OpenAI (Caso opte por usar GPT-4o-mini em vez de Llama)
-OPENAI_API_KEY=sk-proj-suachaveaqui...
+### Variáveis opcionais
 
-# ==========================================
-# RASTREAMENTO E TRACES (LANGFUSE)
-# ==========================================
-LANGFUSE_PUBLIC_KEY=pk-lf-suachaveaqui...
-LANGFUSE_SECRET_KEY=sk-lf-suachaveaqui...
+```env
+# Necessário apenas para IA no WhatsApp
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Observabilidade / rastreamento de prompts (não obrigatório)
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
 LANGFUSE_HOST=https://cloud.langfuse.com
 ```
 
 ---
 
-## 🐳 Inicializando Contêineres Docker
-
-Para subir toda a infraestrutura (incluindo o banco com suporte a `pgvector` e o contêiner do `ai-service`), utilize o comando:
+## 2. Subir os containers
 
 ```bash
 docker compose up -d --build
 ```
 
-Isso fará o download da imagem do `pgvector`, compilará a imagem do FastAPI a partir do `ai_service/Dockerfile` e inicializará todos os serviços.
+Aguarde todos os serviços ficarem `healthy`. Verifique com:
+
+```bash
+docker compose ps
+```
+
+Resultado esperado:
+
+```
+NAME              STATUS
+nexa-postgres     Up (healthy)
+nexa-backend      Up
+nexa-ai-service   Up
+nexa-front-end    Up
+nexa-whatsapp     Up
+```
 
 ---
 
-## 📊 Monitoramento de Logs
+## 3. Testar o Clima IA
 
-Você pode verificar se o servidor Uvicorn inicializou corretamente ou monitorar as requisições de mensagens do WhatsApp em tempo real rodando:
+1. Acesse o frontend em **http://localhost:5173**
+2. Faça login com uma conta existente (ou registre-se)
+3. No **Dashboard**, role até o card **Clima IA**
+4. Digite o nome de uma cidade — exemplos que funcionam:
+   - `Ribeirão Preto - SP`
+   - `Santa Maria - RS`
+   - `Cuiabá - MT`
+   - `Londrina - PR`
+5. Clique em **Consultar**
+
+### Resultado esperado
+
+O card exibe:
+- 7 cards diários com emoji de clima, temperatura (máx/mín), chuva e ETo
+- Bloco verde com recomendações agrícolas (irrigação, plantio, colheita)
+
+---
+
+## 4. Verificar logs em tempo real
 
 ```bash
 docker compose logs -f ai-service
 ```
 
-### Logs normais de inicialização:
-```text
-INFO:     Will watch for changes in these directories: ['/app']
-INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
-INFO:     Started reloader process [1] using StatReload
-INFO:     Started server process [8]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
+Consulta bem-sucedida gera:
+
+```
+INFO:nexa.ai:Atalho clima detectado para cidade: 'Ribeirão Preto - SP'
+INFO:httpx:HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     172.x.x.x - "POST /api/ai/chat HTTP/1.1" 200 OK
+```
+
+---
+
+## 5. Solução de problemas
+
+### "Não foi possível obter a previsão"
+
+**Causa mais comum:** `GROQ_API_KEY` ausente ou inválida no `.env`.
+
+Verifique se a chave está no arquivo:
+```bash
+grep GROQ_API_KEY .env
+```
+
+Confirme que o container recebeu a variável:
+```bash
+docker compose exec ai-service env | grep GROQ
+```
+
+Se aparecer vazio ou a chave estiver errada, edite o `.env`, depois reinicie:
+```bash
+docker compose restart ai-service
+```
+
+---
+
+### "GROQ_API_KEY não configurada no backend"
+
+A mensagem de erro no próprio frontend já indica isso. Siga os passos acima.
+
+---
+
+### "Erro de conexão com o serviço de IA"
+
+O container `nexa-ai-service` pode não ter subido. Verifique:
+
+```bash
+docker compose ps
+docker compose logs ai-service --tail=20
+```
+
+Se o container não estiver rodando:
+```bash
+docker compose up -d ai-service
+```
+
+---
+
+### Cidade não encontrada
+
+O geocoding funciona melhor com o nome limpo da cidade. Use o formato **`Cidade - UF`**:
+
+| Funciona | Não funciona |
+|---|---|
+| `Sorriso - MT` | `Sorriso/MT` |
+| `Passo Fundo - RS` | `Passo Fundo RS` |
+| `Campo Grande - MS` | `campo grande` |
+
+---
+
+## 6. Endpoint direto (debug)
+
+O ai-service também pode ser acessado diretamente na porta **8001** para testes sem o frontend:
+
+```bash
+curl -X POST http://localhost:8001/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Qual a previsão do tempo para Londrina - PR?", "phone": "test"}'
+```
+
+Via backend (porta 8000, mesmo caminho usado pelo frontend):
+
+```bash
+curl -X POST http://localhost:8000/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Qual a previsão do tempo para Londrina - PR?", "phone": "test"}'
 ```
