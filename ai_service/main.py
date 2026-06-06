@@ -329,7 +329,7 @@ async def chat(req: ChatRequest):
 
         tools = [get_weather_forecast, get_product_stock, get_product_batches, search_semantic_catalog]
         llm_with_tools = llm.bind_tools(tools)
-        
+
         # Build prompt messages list
         system_msg = (
             "Você é o assistente virtual da Nexa-Agro. Você ajuda produtores agrícolas e compradores rurais. "
@@ -339,29 +339,47 @@ async def chat(req: ChatRequest):
             {"role": "system", "content": system_msg},
             {"role": "user", "content": req.message}
         ]
-        
+
         # Passa os callbacks do Langfuse se estiverem ativos
         config = {}
         if langfuse_handler:
             config["callbacks"] = [langfuse_handler]
-            
+
+        # Atalho para queries de clima: evita bug de tool_use_failed no Groq/Llama
+        # ao executar a ferramenta diretamente e pedir só recomendações ao LLM
+        weather_match = re.search(
+            r'previs[ãa]o do tempo.*para (.+?)[\?\.\n]?$',
+            req.message, re.IGNORECASE
+        )
+        if weather_match:
+            city = weather_match.group(1).strip()
+            logger.info(f"Atalho clima detectado para cidade: '{city}'")
+            weather_data = get_weather_forecast.invoke({"city": city})
+            rec_messages = [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": (
+                    f"Com base nesta previsão do tempo:\n\n{weather_data}\n\n"
+                    "Forneça recomendações agrícolas práticas e objetivas para um produtor rural "
+                    "(irrigação, plantio, colheita, cuidados especiais). Seja conciso."
+                )},
+            ]
+            final_response = llm.invoke(rec_messages, config=config)
+            return {"reply": weather_data + "\n\n---\n" + final_response.content}
+
         # Call the LLM
         logger.info(f"Chamando LLM com modelo {model_choice} e mensagem: '{req.message}'")
         response = llm_with_tools.invoke(messages, config=config)
-        
+
         # Check if the model wants to call tools
         if response.tool_calls:
             logger.info(f"O modelo solicitou ferramentas: {response.tool_calls}")
-            
-            # Formata a resposta da IA no histórico de mensagens
-            # Convert AIMessage to dict to maintain format consistency
+
             messages.append(response)
-            
+
             for tool_call in response.tool_calls:
                 tool_name = tool_call["name"]
                 tool_args = tool_call["args"]
-                
-                # Execute tool
+
                 if tool_name == "get_weather_forecast":
                     output = get_weather_forecast.invoke(tool_args)
                 elif tool_name == "get_product_stock":
@@ -372,16 +390,15 @@ async def chat(req: ChatRequest):
                     output = search_semantic_catalog.invoke(tool_args)
                 else:
                     output = f"Erro: Ferramenta {tool_name} desconhecida."
-                
+
                 logger.info(f"Retorno da ferramenta {tool_name}: {output}")
-                
-                # Append tool result to messages list
+
                 messages.append({
                     "role": "tool",
                     "content": str(output),
                     "tool_call_id": tool_call["id"]
                 })
-            
+
             logger.info("Enviando resultados das ferramentas de volta ao LLM...")
             final_response = llm.invoke(messages, config=config)
             reply = final_response.content
