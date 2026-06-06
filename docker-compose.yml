@@ -16,23 +16,51 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
+  # API GATEWAY (Nginx)
+  gateway:
+    image: nginx:alpine
+    container_name: nexa-gateway
+    ports:
+      - "8000:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - core-service
+      - product-service
+
+  # CORE SERVICE (Auth, Clients, Sales)
+  core-service:
     build:
-      context: ./backend
+      context: ./services/core
       dockerfile: Dockerfile
-    container_name: nexa-backend
+    container_name: nexa-core-service
     env_file:
       - ./.env
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
-    ports:
-      - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
     volumes:
-      - ./backend:/app
+      - ./services/core:/app
+
+  # PRODUCT SERVICE (Independent Microservice)
+  product-service:
+    build:
+      context: ./services/products
+      dockerfile: Dockerfile
+    container_name: nexa-product-service
+    env_file:
+      - ./.env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./services/products:/app
 
   front-end:
     build:
@@ -46,7 +74,7 @@ services:
     ports:
       - "5173:5173"
     depends_on:
-      - backend
+      - gateway
     volumes:
       - ./front-end:/app
       - /app/node_modules
@@ -59,12 +87,12 @@ services:
     env_file:
       - ./.env
     environment:
-      WHATSAPP_DJANGO_INBOUND_URL: http://backend:8000/api/whatsapp/inbound
+      WHATSAPP_DJANGO_INBOUND_URL: http://core-service:8000/api/whatsapp/inbound
       WHATSAPP_PORT: "3001"
     ports:
       - "3001:3001"
     depends_on:
-      - backend
+      - core-service
     volumes:
       - ./whatsapp:/app
       - nexa_whatsapp_auth:/app/auth_state

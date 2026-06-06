@@ -21,38 +21,7 @@ import {
 } from 'lucide-react'
 import Logo from '../components/Logo'
 import { useAuth } from '../context/AuthContext'
-
-type ProductStatus = 'ativo' | 'inativo'
-
-type ProductUnit =
-  | 'un'
-  | 'kg'
-  | 'g'
-  | 'l'
-  | 'ml'
-  | 'cx'
-  | 'pct'
-  | 'fd'
-  | 'dz'
-  | 'm'
-  | 'cm'
-
-type Product = {
-  id: number
-  name: string
-  sku: string | null
-  barcode: string | null
-  description: string | null
-  category: string | null
-  unit: ProductUnit
-  priceCents: number
-  costCents: number
-  stockQuantity: number
-  stockMin: number
-  status: ProductStatus
-  createdAt: string | null
-  updatedAt: string | null
-}
+import { productsApi, Product, ProductStatus, ProductUnit, ApiRequestError } from '../api/products'
 
 const UNITS: readonly ProductUnit[] = ['un', 'kg', 'g', 'l', 'ml', 'cx', 'pct', 'fd', 'dz', 'm', 'cm']
 
@@ -69,40 +38,6 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string }> = 
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const quantityFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
-
-function apiBaseUrl() {
-  const raw = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined
-  return (raw && raw.trim()) || ''
-}
-
-class ApiRequestError extends Error {
-  readonly code: string
-  readonly status: number
-
-  constructor(code: string, status: number) {
-    super(code)
-    this.code = code
-    this.status = status
-  }
-}
-
-async function requestJson<T>(
-  path: string,
-  opts: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; token: string; body?: unknown },
-): Promise<T> {
-  const res = await fetch(`${apiBaseUrl()}${path}`, {
-    method: opts.method,
-    headers: {
-      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
-      Authorization: `Bearer ${opts.token}`,
-    },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-    credentials: 'include',
-  })
-  const data = (await res.json().catch(() => ({}))) as any
-  if (!res.ok) throw new ApiRequestError(String(data?.error || 'request_failed'), res.status)
-  return data as T
-}
 
 function initialsFromName(name: string) {
   return name
@@ -214,6 +149,13 @@ type FormState = {
   stockQuantity: string
   stockMin: string
   status: ProductStatus
+  promotionalPrice: string
+  weight: string
+  lotNumber: string
+  expirationDate: string
+  origin: string
+  technicalSpec: string
+  isKit: boolean
 }
 
 const emptyForm: FormState = {
@@ -228,6 +170,13 @@ const emptyForm: FormState = {
   stockQuantity: '',
   stockMin: '',
   status: 'ativo',
+  promotionalPrice: '',
+  weight: '',
+  lotNumber: '',
+  expirationDate: '',
+  origin: '',
+  technicalSpec: '',
+  isKit: false,
 }
 
 function productToForm(product: Product): FormState {
@@ -243,6 +192,15 @@ function productToForm(product: Product): FormState {
     stockQuantity: quantityFmt.format(product.stockQuantity),
     stockMin: quantityFmt.format(product.stockMin),
     status: product.status,
+    promotionalPrice: product.promotionalPriceCents > 0 
+      ? (product.promotionalPriceCents / 100).toFixed(2).replace('.', ',')
+      : '',
+    weight: product.weightGrams > 0 ? product.weightGrams.toString() : '',
+    lotNumber: product.lotNumber || '',
+    expirationDate: product.expirationDate || '',
+    origin: product.origin || '',
+    technicalSpec: product.technicalSpec || '',
+    isKit: product.isKit,
   }
 }
 
@@ -298,7 +256,7 @@ export default function Products() {
     if (!token) return
     setLoading(true)
     setPageError(null)
-    requestJson<{ products: Product[] }>('/api/products', { method: 'GET', token })
+    productsApi.list(token)
       .then((data) => {
         if (cancelled) return
         setProducts(Array.isArray(data.products) ? data.products : [])
@@ -446,8 +404,16 @@ export default function Products() {
       setFormError('Preço de custo inválido.')
       return
     }
-    if (costCents > priceCents && priceCents > 0) {
-      setFormError('Atenção: o custo é maior que o preço de venda.')
+
+    const promotionalPriceCents = parseMoneyBRLToCents(form.promotionalPrice) || 0
+    if (promotionalPriceCents > priceCents && priceCents > 0) {
+      setFormError('O preço promocional não pode ser maior que o preço normal.')
+      return
+    }
+
+    const weightGrams = parseInt(form.weight) || 0
+    if (form.weight && (isNaN(weightGrams) || weightGrams < 0)) {
+      setFormError('Peso inválido.')
       return
     }
 
@@ -474,24 +440,23 @@ export default function Products() {
       stockQuantity,
       stockMin,
       status: form.status,
+      promotionalPriceCents,
+      weightGrams,
+      lotNumber: form.lotNumber.trim() || null,
+      expirationDate: form.expirationDate || null,
+      origin: form.origin.trim() || null,
+      technicalSpec: form.technicalSpec.trim() || null,
+      isKit: form.isKit,
     }
 
     setSaving(true)
     setFormError(null)
     try {
       if (isEditing && editingId !== null) {
-        const res = await requestJson<{ product: Product }>(`/api/products/${editingId}`, {
-          method: 'PUT',
-          token,
-          body: payload,
-        })
+        const res = await productsApi.update(token, editingId, payload)
         setProducts((prev) => prev.map((p) => (p.id === editingId ? res.product : p)))
       } else {
-        const res = await requestJson<{ product: Product }>('/api/products', {
-          method: 'POST',
-          token,
-          body: payload,
-        })
+        const res = await productsApi.create(token, payload)
         setProducts((prev) => [...prev, res.product])
       }
       setModalOpen(false)
@@ -511,7 +476,7 @@ export default function Products() {
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await requestJson(`/api/products/${deleteTarget.id}`, { method: 'DELETE', token })
+      await productsApi.delete(token, deleteTarget.id)
       setProducts((prev) => prev.filter((p) => p.id !== deleteTarget.id))
       setDeleteTarget(null)
     } catch (err) {
@@ -834,7 +799,12 @@ export default function Products() {
                             >
                               {formatMoneyBRLFromCents(p.priceCents)}
                             </div>
-                            <div className="text-xs text-slate-500">custo {formatMoneyBRLFromCents(p.costCents)}</div>
+                            <div className="text-xs text-slate-500">
+                              custo {formatMoneyBRLFromCents(p.costCents)}
+                            </div>
+                            <div className="mt-1 text-[10px] font-bold uppercase tracking-tight text-emerald-600">
+                              margem {p.marginPercentage}%
+                            </div>
                           </td>
                           <td className="px-5 py-4">
                             <span
@@ -923,7 +893,7 @@ export default function Products() {
             <form
               id="products-form"
               data-testid="products-form"
-              className="space-y-4 px-5 py-5"
+              className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-5"
               onSubmit={handleSubmit}
             >
               {formError && (
@@ -1068,6 +1038,103 @@ export default function Products() {
                     disabled={saving}
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-slate-100 pt-4">
+                <div>
+                  <label className="label" htmlFor="products-form-promo">Preço promocional (R$)</label>
+                  <input
+                    id="products-form-promo"
+                    name="promotionalPrice"
+                    className="input"
+                    placeholder="0,00"
+                    value={form.promotionalPrice}
+                    onChange={(e) => update('promotionalPrice', e.target.value)}
+                    inputMode="decimal"
+                    disabled={saving}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="products-form-weight">Peso (gramas)</label>
+                  <input
+                    id="products-form-weight"
+                    name="weight"
+                    className="input"
+                    placeholder="Ex.: 500"
+                    value={form.weight}
+                    onChange={(e) => update('weight', e.target.value)}
+                    inputMode="numeric"
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-slate-100 pt-4">
+                <div>
+                  <label className="label" htmlFor="products-form-lot">Lote</label>
+                  <input
+                    id="products-form-lot"
+                    name="lotNumber"
+                    className="input"
+                    placeholder="Ex.: LOT123"
+                    value={form.lotNumber}
+                    onChange={(e) => update('lotNumber', e.target.value)}
+                    disabled={saving}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="products-form-expiry">Data de validade</label>
+                  <input
+                    id="products-form-expiry"
+                    name="expirationDate"
+                    type="date"
+                    className="input"
+                    value={form.expirationDate}
+                    onChange={(e) => update('expirationDate', e.target.value)}
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-4">
+                <label className="label" htmlFor="products-form-origin">Origem</label>
+                <input
+                  id="products-form-origin"
+                  name="origin"
+                  className="input"
+                  placeholder="Ex.: Importado / Nacional"
+                  value={form.origin}
+                  onChange={(e) => update('origin', e.target.value)}
+                  disabled={saving}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 border-t border-slate-100 pt-4">
+                <input
+                  id="products-form-iskit"
+                  name="isKit"
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  checked={form.isKit}
+                  onChange={(e) => update('isKit', e.target.checked)}
+                  disabled={saving}
+                />
+                <label htmlFor="products-form-iskit" className="text-sm font-medium text-slate-700">
+                  Este produto é um kit (conjunto de itens)
+                </label>
+              </div>
+
+              <div className="border-t border-slate-100 pt-4">
+                <label className="label" htmlFor="products-form-tech">Ficha técnica</label>
+                <textarea
+                  id="products-form-tech"
+                  name="technicalSpec"
+                  className="input min-h-[96px] resize-y"
+                  placeholder="Especificações detalhadas do produto..."
+                  value={form.technicalSpec}
+                  onChange={(e) => update('technicalSpec', e.target.value)}
+                  disabled={saving}
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

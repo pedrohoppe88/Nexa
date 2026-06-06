@@ -6,13 +6,13 @@
 
 ## Escopo
 
-CRUD do catálogo de produtos do usuário, isolado por `account_id`. Inclui preço de venda, custo, estoque com 3 casas decimais (kg/l/m), SKU e código de barras com unicidade por conta, e status `ativo`/`inativo`.
+CRUD do catálogo de produtos do usuário, isolado por `account_id`. Inclui preço de venda, custo, margem automática, estoque com 3 casas decimais (kg/l/m), SKU e código de barras com unicidade por conta, além de campos para rastreabilidade (lote/validade) e variações.
 
 **O que não tem** (pendente):
 - Relação com `client_purchases` — uma compra ainda guarda apenas `amount_cents`, sem `product_id`.
 - Movimentação automática de estoque ao registrar venda.
 - Histórico de mudanças de preço.
-- Upload de imagem.
+- Upload de imagem (S3 + signed URL).
 
 ## Endpoints
 
@@ -30,7 +30,9 @@ Todos exigem `Authorization: Bearer <accessToken>`. Detalhes de payload em [03-a
 
 Detalhes completos da tabela em [04-data-models.md → products](./04-data-models.md#tabela-publicproducts). Resumo:
 
-- `public.products` — 14 colunas. Money em centavos (`bigint`), estoque em `numeric(12, 3)`.
+- `public.products` — ~22 colunas. Money em centavos (`bigint`), estoque em `numeric(12, 3)`.
+- **Margem Bruta (RN-015)**: Calculada no backend (`price_cents - cost_cents`) e exposta no DTO como `marginCents` e `marginPercentage`.
+- **Kits (RN-013)**: Flag `is_kit` para identificar produtos compostos.
 - **Uniqueness por conta**:
   - `(account_id, lower(sku))` — case-insensitive, índice parcial `WHERE sku IS NOT NULL`
   - `(account_id, barcode)` — índice parcial `WHERE barcode IS NOT NULL`
@@ -128,7 +130,6 @@ A página segue o mesmo padrão das outras de domínio: `useAuth` para token, `p
 - **Histórico de preço** — tabela `product_price_history` para auditoria de mudanças.
 - **Importação CSV** para onboarding de catálogo grande.
 - **Upload de imagem** (S3 + signed URL).
-- **Margem calculada** (`priceCents - costCents`) no DTO para evitar cálculo no front.
 - **Busca server-side** com `?q=` quando o volume crescer (índice de expressão em `lower(name)` já existe).
 - **Logs estruturados**: `product_create`, `product_update`, `product_delete` em `nexa.security`.
 - **Tabela de unidades extensível** via env ou banco, para permitir customização por conta sem deploy.
