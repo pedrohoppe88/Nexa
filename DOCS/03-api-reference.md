@@ -70,52 +70,42 @@ Em paralelo às acima, `urls.py` monta um segundo conjunto que usa `nexa_backend
 
 ### `POST /api/auth/register`
 
-Cria a conta + define versões de termos/privacidade aceitas.
+Cria uma conta (`account`).
 
 **Request**
 ```json
 {
-  "name": "Ana Silva",
-  "email": "ana@empresa.com",
-  "password": "S3nh@MuitoForte!2026",
-  "company": "Nexa Tech Ltda.",
-  "termsAccepted": true,
-  "privacyAccepted": true
+  "email": "admin@nexa.com",
+  "password": "Senha@Forte#2026!",
+  "name": "Nome do Usuário",
+  "company_name": "Nome da Empresa"
 }
 ```
 
-**Regras de validação** (server-side):
-- `email`: regex `^[^@\s]+@[^@\s]+\.[^@\s]+$`, ≤ 254 chars, sem control chars.
-- `name`: obrigatório, ≤ 120 chars, sem control chars.
-- `company`: opcional, ≤ 120 chars.
-- `password`: obrigatório, 12–128 chars, **≥1** minúscula, maiúscula, dígito e símbolo.
-- `termsAccepted` e `privacyAccepted`: precisam ser `true` (bool).
+- Senha forte obrigatória (12+ chars, complexidade).
+- `company_name`: cria a empresa vinculada à conta.
 
-**Response — 200 OK** (cookie `nexa_refresh` setado)
+**Response — 201 Created**
 ```json
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": { "id": 42, "email": "ana@empresa.com", "name": "Ana Silva", "company": "Nexa Tech Ltda." }
+  "accessToken": "...",
+  "refreshToken": "...",
+  "account": { "id": 1, "email": "...", "name": "...", "companyName": "..." }
 }
 ```
-
-**Erros**
-| HTTP | code                 | Quando |
-|------|----------------------|--------|
-| 400  | `invalid_payload`    | campo obrigatório ausente/inválido |
-| 400  | `weak_password`      | senha não atende política |
-| 400  | `consent_required`   | flags de termos/privacidade não vieram `true` |
-| 403  | `forbidden`          | `Origin` não permitido |
-| 405  | `method_not_allowed` | método ≠ POST |
-| 409  | `email_exists`       | e-mail já cadastrado |
 
 ---
 
 ### `POST /api/auth/login`
 
+Autentica e emite tokens.
+
 **Request**
 ```json
-{ "email": "ana@empresa.com", "password": "S3nh@MuitoForte!2026" }
+{
+  "email": "admin@nexa.com",
+  "password": "..."
+}
 ```
 
 **Response — 200 OK** (cookie `nexa_refresh` setado; rotaciona se já existia)
