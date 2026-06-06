@@ -46,7 +46,7 @@ type DashboardSummary = {
 
 const tagColors: Record<string, string> = {
   venda: 'bg-emerald-100 text-emerald-700',
-  lead: 'bg-brand-100 text-brand-700',
+  lead: 'bg-agro-100 text-agro-700',
   pagamento: 'bg-amber-100 text-amber-700',
   suporte: 'bg-rose-100 text-rose-700',
   upgrade: 'bg-fuchsia-100 text-fuchsia-700',
@@ -81,8 +81,8 @@ function MiniChart({ data, labels, animate }: { data: number[]; labels: string[]
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full">
       <defs>
         <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3565ff" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#3565ff" stopOpacity="0" />
+          <stop offset="0%" stopColor="#36a142" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#36a142" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[0, 1, 2, 3].map((i) => (
@@ -108,7 +108,7 @@ function MiniChart({ data, labels, animate }: { data: number[]; labels: string[]
         d={path}
         pathLength={1}
         fill="none"
-        stroke="#3565ff"
+        stroke="#36a142"
         strokeWidth="2.5"
         strokeLinecap="round"
         strokeDasharray={1}
@@ -124,7 +124,7 @@ function MiniChart({ data, labels, animate }: { data: number[]; labels: string[]
           cy={y}
           r="3.5"
           fill="white"
-          stroke="#3565ff"
+          stroke="#36a142"
           strokeWidth="2"
           style={{
             opacity: animate ? 1 : 0,
@@ -283,7 +283,7 @@ export default function Dashboard() {
       label: 'Receita mensal',
       value: summary ? formatMoneyBRLFromCents(summary.revenueMonthCents) : '—',
       icon: Wallet,
-      accent: 'from-brand-500 to-brand-700',
+      accent: 'from-agro-500 to-agro-700',
     },
     {
       label: 'Clientes',
@@ -342,7 +342,7 @@ export default function Dashboard() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                     isActive
-                      ? 'bg-brand-50 text-brand-700'
+                      ? 'bg-agro-50 text-agro-700'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`
                 }
@@ -367,10 +367,10 @@ export default function Dashboard() {
 
         <div
           data-testid="app-sidebar-upgrade-card"
-          className="absolute bottom-5 left-5 right-5 rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-soft"
+          className="absolute bottom-5 left-5 right-5 rounded-2xl bg-gradient-to-br from-agro-600 to-agro-800 p-4 text-white shadow-leaf"
         >
           <p className="text-sm font-semibold">Plano Pro</p>
-          <p className="mt-1 text-xs text-brand-100">
+          <p className="mt-1 text-xs text-agro-100">
             Desbloqueie relatórios avançados e IA preditiva.
           </p>
           <button
@@ -428,7 +428,7 @@ export default function Dashboard() {
               data-testid="app-user-info"
               className="hidden items-center gap-3 rounded-xl border border-slate-200 px-2.5 py-1.5 sm:flex"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-agro-600 text-xs font-bold text-white">
                 {initials}
               </div>
               <div className="leading-tight">
@@ -556,7 +556,7 @@ export default function Dashboard() {
 
               <div className="mt-5 space-y-4">
                 {[
-                  { label: 'Receita', value: 78, color: 'bg-brand-500', key: 'revenue' },
+                  { label: 'Receita', value: 78, color: 'bg-agro-500', key: 'revenue' },
                   { label: 'Novos clientes', value: 62, color: 'bg-emerald-500', key: 'new-clients' },
                   { label: 'Retenção', value: 91, color: 'bg-amber-500', key: 'retention' },
                   { label: 'NPS', value: 84, color: 'bg-fuchsia-500', key: 'nps' },
@@ -597,7 +597,7 @@ export default function Dashboard() {
               </div>
               <button
                 data-testid="dashboard-activity-view-all-btn"
-                className="text-sm font-semibold text-brand-600 hover:text-brand-700"
+                className="text-sm font-semibold text-agro-600 hover:text-agro-700"
               >
                 Ver tudo
               </button>

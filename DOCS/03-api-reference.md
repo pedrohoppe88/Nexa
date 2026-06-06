@@ -466,9 +466,20 @@ Lista produtos da conta autenticada, ordenados por `lower(name) ASC, id ASC`.
       "unit": "un",
       "priceCents": 8990,
       "costCents": 4500,
+      "marginCents": 4490,
+      "marginPercentage": 49.94,
       "stockQuantity": 24.0,
       "stockMin": 6.0,
       "status": "ativo",
+      "promotionalPriceCents": 7990,
+      "weightGrams": 1200,
+      "variations": {},
+      "lotNumber": "LOT123",
+      "expirationDate": "2027-05-28",
+      "origin": "Nacional",
+      "technicalSpec": "Uvas Cabernet Sauvignon...",
+      "images": [],
+      "isKit": false,
       "createdAt": "2026-05-28T10:30:00+00:00",
       "updatedAt": "2026-05-28T10:30:00+00:00"
     }
@@ -497,7 +508,14 @@ Cria um produto.
   "costCents": 4500,
   "stockQuantity": 24,
   "stockMin": 6,
-  "status": "ativo"
+  "status": "ativo",
+  "promotionalPriceCents": 7990,
+  "weightGrams": 1200,
+  "lotNumber": "LOT123",
+  "expirationDate": "2027-05-28",
+  "origin": "Nacional",
+  "technicalSpec": "Uvas Cabernet Sauvignon...",
+  "isKit": false
 }
 ```
 
@@ -509,8 +527,10 @@ Cria um produto.
 - `category`: opcional, ≤ 80 chars.
 - `unit`: obrigatório, ∈ `{un, kg, g, l, ml, cx, pct, fd, dz, m, cm}`.
 - `priceCents`, `costCents`: inteiros `[0, 10_000_000_000]`.
+- `promotionalPriceCents`: opcional, **não pode ser maior** que `priceCents` (RN-014).
 - `stockQuantity`, `stockMin`: number ou string com vírgula/ponto; `[0, 999999999.999]`; arredondado para 3 casas decimais.
 - `status`: ∈ `{ativo, inativo}`.
+- `marginCents` e `marginPercentage`: calculados automaticamente pelo servidor (RN-015).
 
 **Response — 201 Created**
 ```json

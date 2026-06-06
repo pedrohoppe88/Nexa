@@ -10,7 +10,7 @@
 
 ## Dev local — Docker compose (caminho recomendado)
 
-`docker-compose.yml` na raiz do repo sobe **db + backend + front-end**:
+`docker-compose.yml` na raiz do repo sobe **db + gateway + serviços + front-end + whatsapp**:
 
 ```yaml
 services:
@@ -30,18 +30,39 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
-    build: { context: ./backend, dockerfile: Dockerfile }
-    container_name: nexa-backend
+  gateway:
+    image: nginx:alpine
+    container_name: nexa-gateway
+    ports: ["8000:80"]
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - core-service
+      - product-service
+
+  core-service:
+    build: { context: ./services/core, dockerfile: Dockerfile }
+    container_name: nexa-core-service
     env_file: [./.env]
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
-    ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }
     volumes:
-      - ./backend:/app           # hot reload (runserver)
+      - ./services/core:/app
+
+  product-service:
+    build: { context: ./services/products, dockerfile: Dockerfile }
+    container_name: nexa-product-service
+    env_file: [./.env]
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - ./services/products:/app
 
   front-end:
     build: { context: ./front-end, dockerfile: Dockerfile }
@@ -51,7 +72,7 @@ services:
       CHOKIDAR_USEPOLLING: "true"
       WATCHPACK_POLLING: "true"
     ports: ["5173:5173"]
-    depends_on: [backend]
+    depends_on: [gateway]
     volumes:
       - ./front-end:/app
       - /app/node_modules        # mantém node_modules do container
@@ -61,10 +82,10 @@ services:
     container_name: nexa-whatsapp
     env_file: [./.env]
     environment:
-      WHATSAPP_DJANGO_INBOUND_URL: http://backend:8000/api/whatsapp/inbound
+      WHATSAPP_DJANGO_INBOUND_URL: http://core-service:8000/api/whatsapp/inbound
       WHATSAPP_PORT: "3001"
     ports: ["3001:3001"]
-    depends_on: [backend]
+    depends_on: [core-service]
     volumes:
       - ./whatsapp:/app
       - nexa_whatsapp_auth:/app/auth_state   # SECRETO — preserva sessão WA pareada
@@ -81,25 +102,25 @@ volumes:
 cp .env.example .env             # se ainda não fez
 # Configure WHATSAPP_SHARED_SECRET no .env antes (senão /api/whatsapp/* dão 503)
 docker compose up -d
-docker compose logs -f backend   # acompanha bootstrap (ensure_schema)
+docker compose logs -f core-service  # acompanha bootstrap (ensure_schema)
 docker compose logs -f whatsapp  # acompanha QR de pareamento na primeira subida
 ```
 
-- Backend: `http://localhost:8000` (API)
+- API (via gateway): `http://localhost:8000` (API)
 - Front:   `http://localhost:5173`
 - Postgres: porta `65091` no host (`localhost:65091`), `db:5432` na rede do compose.
 - WhatsApp Baileys: porta `3001` no host (apenas para health/qr; `/send` exige HMAC).
 
 ### Notas
 
-- O `backend` faz **hot reload**: o volume `./backend:/app` reflete mudanças no host. Manage.py roda no modo `runserver 0.0.0.0:8000`.
+- O `core-service` e o `product-service` fazem **hot reload** com volume montado (`./services/...:/app`) e `runserver 0.0.0.0:8000`.
 - O `front-end` tem `CHOKIDAR_USEPOLLING/WATCHPACK_POLLING=true` para que o Vite detecte mudanças de arquivo via volume mount (FS bind no Windows/macOS não dispara `inotify` confiavelmente).
 - `node_modules` do front usa um **volume anônimo** (`/app/node_modules`) para não sobrescrever o que foi instalado no `npm ci` da imagem.
-- O `backend` recebe as variáveis do `.env` via `env_file`. **Importante**: o compose sobrescreve `POSTGRES_HOST=db` e `POSTGRES_PORT=5432` (rede interna), independentemente do que está no `.env`.
+- Os serviços recebem as variáveis do `.env` via `env_file`. **Importante**: o compose sobrescreve `POSTGRES_HOST=db` e `POSTGRES_PORT=5432` (rede interna), independentemente do que está no `.env`.
 
 ## Dockerfiles
 
-### `backend/Dockerfile`
+### `services/core/Dockerfile`
 
 ```dockerfile
 FROM python:3.12-slim

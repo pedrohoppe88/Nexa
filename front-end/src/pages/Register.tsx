@@ -300,7 +300,7 @@ export default function Register() {
             name="accept"
             data-testid="register-accept-checkbox"
             type="checkbox"
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-agro-600 focus:ring-agro-500"
             checked={accept}
             onChange={(e) => setAccept(e.target.checked)}
           />
@@ -310,7 +310,7 @@ export default function Register() {
               id="register-open-terms-btn"
               data-testid="register-open-terms-btn"
               type="button"
-              className="font-semibold text-brand-600 hover:text-brand-700"
+              className="font-semibold text-agro-600 hover:text-agro-700"
               onClick={() => setOpenModal('terms')}
             >
               Termos de Uso
@@ -320,7 +320,7 @@ export default function Register() {
               id="register-open-privacy-btn"
               data-testid="register-open-privacy-btn"
               type="button"
-              className="font-semibold text-brand-600 hover:text-brand-700"
+              className="font-semibold text-agro-600 hover:text-agro-700"
               onClick={() => setOpenModal('privacy')}
             >
               Política de Privacidade
@@ -356,7 +356,7 @@ export default function Register() {
           <Link
             to="/login"
             data-testid="register-login-link"
-            className="font-semibold text-brand-600 hover:text-brand-700"
+            className="font-semibold text-agro-600 hover:text-agro-700"
           >
             Fazer login
           </Link>

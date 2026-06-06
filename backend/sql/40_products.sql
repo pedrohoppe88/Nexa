@@ -12,11 +12,21 @@ CREATE TABLE IF NOT EXISTS public.products (
   stock_quantity numeric(12, 3) NOT NULL DEFAULT 0,
   stock_min numeric(12, 3) NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'ativo',
+  promotional_price_cents bigint NOT NULL DEFAULT 0,
+  weight_grams bigint NOT NULL DEFAULT 0,
+  variations jsonb NOT NULL DEFAULT '{}',
+  lot_number text,
+  expiration_date date,
+  origin text,
+  technical_spec text,
+  images text[] NOT NULL DEFAULT '{}',
+  is_kit boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT products_status_check CHECK (status IN ('ativo', 'inativo')),
   CONSTRAINT products_price_check CHECK (price_cents >= 0),
   CONSTRAINT products_cost_check CHECK (cost_cents >= 0),
+  CONSTRAINT products_promo_price_check CHECK (promotional_price_cents >= 0),
   CONSTRAINT products_stock_check CHECK (stock_quantity >= 0),
   CONSTRAINT products_stock_min_check CHECK (stock_min >= 0),
   CONSTRAINT products_name_len_check CHECK (char_length(name) BETWEEN 1 AND 160),
@@ -24,6 +34,16 @@ CREATE TABLE IF NOT EXISTS public.products (
   CONSTRAINT products_barcode_len_check CHECK (barcode IS NULL OR char_length(barcode) BETWEEN 6 AND 32),
   CONSTRAINT products_unit_len_check CHECK (char_length(unit) BETWEEN 1 AND 16)
 );
+
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS promotional_price_cents bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS weight_grams bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS variations jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS lot_number text;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS expiration_date date;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS origin text;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS technical_spec text;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS images text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_kit boolean NOT NULL DEFAULT false;
 
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sku text;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS barcode text;

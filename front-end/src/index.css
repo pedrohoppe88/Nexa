@@ -13,13 +13,13 @@
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-agro-600 px-4 py-2.5 text-sm font-semibold text-white shadow-leaf transition hover:bg-agro-700 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed;
   }
   .btn-ghost {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100;
   }
   .input {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100;
+    @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-agro-500 focus:outline-none focus:ring-4 focus:ring-agro-100;
   }
   .label {
     @apply mb-1.5 block text-sm font-medium text-slate-700;
@@ -31,17 +31,16 @@
 
 .auth-bg {
   background:
-    radial-gradient(circle at 20% 20%, rgba(53, 101, 255, 0.18), transparent 40%),
-    radial-gradient(circle at 80% 30%, rgba(29, 49, 140, 0.22), transparent 45%),
-    radial-gradient(circle at 50% 90%, rgba(53, 101, 255, 0.18), transparent 50%),
-    linear-gradient(135deg, #0b1230 0%, #111a44 60%, #1d318c 100%);
+    radial-gradient(circle at 20% 30%, rgba(54, 161, 66, 0.25), transparent 45%),
+    radial-gradient(circle at 80% 70%, rgba(168, 119, 64, 0.18), transparent 50%),
+    linear-gradient(135deg, #0f1f12 0%, #142a18 60%, #1c5326 100%);
 }
 
 .error-bg {
   background:
-    radial-gradient(circle at 15% 15%, rgba(53, 101, 255, 0.08), transparent 45%),
-    radial-gradient(circle at 85% 85%, rgba(29, 49, 140, 0.06), transparent 50%),
-    linear-gradient(180deg, #ffffff 0%, #f5f7ff 100%);
+    radial-gradient(circle at 15% 15%, rgba(54, 161, 66, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(168, 119, 64, 0.06), transparent 50%),
+    linear-gradient(180deg, #ffffff 0%, #f6fbf4 100%);
 }
 
 .agro-hero-bg {
