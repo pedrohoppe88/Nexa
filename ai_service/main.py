@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_groq import ChatGroq
+from langchain_anthropic import ChatAnthropic
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
@@ -39,6 +40,7 @@ if langfuse_public and langfuse_secret:
 class ChatRequest(BaseModel):
     message: str
     phone: str
+    model: str = "local"
 
 class IndexProductRequest(BaseModel):
     product_id: int
@@ -78,7 +80,7 @@ def get_embeddings_model():
 
 @tool
 def get_product_stock(product_name: str) -> str:
-    """Consulta a quantidade em estoque e detalhes de um produto rural no catálogo pelo seu nome."""
+    """Consulta a quantidade em estoque e o preco de um produto pelo seu nome."""
     try:
         with get_db_connection() as conn:
             with conn.cursor() as cur:
@@ -110,8 +112,7 @@ def get_product_stock(product_name: str) -> str:
 
 @tool
 def search_semantic_catalog(query: str) -> str:
-    """Busca informações e detalhes sobre produtos e recomendações agrícolas no catálogo usando busca semântica (vetores).
-    Útil para tirar dúvidas técnicas sobre os produtos ou encontrar itens por descrição ou utilidade."""
+    """Busca produtos no catalogo usando similaridade semantica. Util para recomendacoes de sementes, utilidade ou defensivos."""
     embedder = get_embeddings_model()
     if not embedder:
         return "Erro: Modelo de busca semântica não está configurado."
@@ -147,65 +148,126 @@ def search_semantic_catalog(query: str) -> str:
     except Exception as e:
         logger.error(f"Erro na busca semântica: {e}")
         return "Erro interno ao realizar a busca semântica no banco de dados."
-
-
 @app.get("/health")
 def health():
     return {"ok": True, "langfuse_connected": langfuse_handler is not None}
 
+
 @app.post("/api/ai/chat")
 async def chat(req: ChatRequest):
-    openai_key = os.environ.get("OPENAI_API_KEY")
-    groq_key = os.environ.get("GROQ_API_KEY")
+    model_choice = req.model.lower().strip() if req.model else "local"
     
-    if not openai_key and not groq_key:
-        logger.warning("OPENAI_API_KEY e GROQ_API_KEY não configuradas no .env. Executando fallback em mock.")
-        return {
-            "reply": (
-                f"Olá! (IA de Testes) Recebi sua mensagem: '{req.message}'.\n"
-                "Para ativar as respostas reais com LangChain, configure sua 'GROQ_API_KEY' ou 'OPENAI_API_KEY' no arquivo .env e reinicie os containers!"
-            )
-        }
+    if model_choice == "local":
+        logger.info(f"Executando no modelo local (grátis) para: {req.message}")
+        try:
+            # Tenta buscar no banco usando pesquisa semântica local
+            search_res = search_semantic_catalog(req.message)
+            if "Nenhuma informação relevante" in search_res:
+                reply = f"Olá! Este é o modelo Local (grátis/offline). Recebi sua mensagem: '{req.message}'. Não encontrei nenhum produto correspondente no catálogo."
+            else:
+                reply = f"Olá! Este é o modelo Local (grátis/offline). Com base no catálogo:\n\n{search_res}"
+        except Exception as e:
+            logger.error(f"Erro no modelo local: {e}")
+            reply = f"Olá! Este é o modelo Local (grátis/offline). Recebi sua mensagem: '{req.message}'."
+        return {"reply": reply}
+
+    groq_key = os.environ.get("GROQ_API_KEY")
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     
     try:
-        # Inicializa o LLM com suporte a ferramentas (Tools)
-        if groq_key:
-            logger.info("Inicializando ChatGroq (llama-3.3-70b-versatile)")
-            llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.3, groq_api_key=groq_key)
+        # Inicializa o LLM com suporte a ferramentas (Tools) de acordo com o modelo selecionado
+        if model_choice == "groq":
+            if not groq_key:
+                raise HTTPException(status_code=400, detail="GROQ_API_KEY não configurada no backend.")
+            llm = ChatGroq(
+                model="llama-3.3-70b-versatile",
+                groq_api_key=groq_key,
+                temperature=0.2
+            )
+        elif model_choice == "claude":
+            if not anthropic_key:
+                raise HTTPException(status_code=400, detail="ANTHROPIC_API_KEY não configurada no backend.")
+            # Modelo barato claude-3-haiku-20240307 para economizar o limite de 5 dólares do usuário
+            llm = ChatAnthropic(
+                model="claude-3-haiku-20240307",
+                anthropic_api_key=anthropic_key,
+                temperature=0.2
+            )
         else:
-            logger.info("Inicializando ChatOpenAI (gpt-4o-mini)")
-            llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.3, openai_api_key=openai_key)
+            # Fallback para Groq se o modelo não for reconhecido, ou se preferir erro
+            if groq_key:
+                logger.warning(f"Modelo '{model_choice}' não reconhecido. Usando Groq como fallback.")
+                llm = ChatGroq(
+                    model="llama-3.3-70b-versatile",
+                    groq_api_key=groq_key,
+                    temperature=0.2
+                )
+            else:
+                raise HTTPException(status_code=400, detail=f"Modelo '{model_choice}' não reconhecido e GROQ_API_KEY não disponível.")
+
         tools = [get_product_stock, search_semantic_catalog]
+        llm_with_tools = llm.bind_tools(tools)
         
-        # Define o prompt do agente
-        prompt = ChatPromptTemplate.from_messages([
-            (
-                "system",
-                "Você é o assistente virtual da Nexa-Agro. Você ajuda produtores agrícolas e compradores rurais. "
-                "Você tem acesso a ferramentas para verificar o estoque do catálogo do produtor rural em tempo real "
-                "e também realizar buscas semânticas detalhadas no catálogo (útil para responder dúvidas sobre utilidade, recomendações e detalhes técnicos de produtos). "
-                "Seja simpático, objetivo e responda em português do Brasil de forma resumida."
-            ),
-            ("human", "{input}"),
-            MessagesPlaceholder(variable_name="agent_scratchpad"),
-        ])
-        
-        # Criação do agente LangChain
-        agent = create_tool_calling_agent(llm, tools, prompt)
-        agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
+        # Build prompt messages list
+        system_msg = (
+            "Você é o assistente virtual da Nexa-Agro. Você ajuda produtores agrícolas e compradores rurais. "
+            "Seja simpático, objetivo e responda em português do Brasil de forma resumida."
+        )
+        messages = [
+            {"role": "system", "content": system_msg},
+            {"role": "user", "content": req.message}
+        ]
         
         # Passa os callbacks do Langfuse se estiverem ativos
         config = {}
         if langfuse_handler:
             config["callbacks"] = [langfuse_handler]
             
-        result = agent_executor.invoke({"input": req.message}, config=config)
-        return {"reply": result.get("output", "Não consegui processar a resposta do agente.")}
+        # Call the LLM
+        logger.info(f"Chamando LLM com modelo {model_choice} e mensagem: '{req.message}'")
+        response = llm_with_tools.invoke(messages, config=config)
+        
+        # Check if the model wants to call tools
+        if response.tool_calls:
+            logger.info(f"O modelo solicitou ferramentas: {response.tool_calls}")
+            
+            # Formata a resposta da IA no histórico de mensagens
+            # Convert AIMessage to dict to maintain format consistency
+            messages.append(response)
+            
+            for tool_call in response.tool_calls:
+                tool_name = tool_call["name"]
+                tool_args = tool_call["args"]
+                
+                # Execute tool
+                if tool_name == "get_product_stock":
+                    output = get_product_stock.invoke(tool_args)
+                elif tool_name == "search_semantic_catalog":
+                    output = search_semantic_catalog.invoke(tool_args)
+                else:
+                    output = f"Erro: Ferramenta {tool_name} desconhecida."
+                
+                logger.info(f"Retorno da ferramenta {tool_name}: {output}")
+                
+                # Append tool result to messages list
+                messages.append({
+                    "role": "tool",
+                    "content": str(output),
+                    "tool_call_id": tool_call["id"]
+                })
+            
+            logger.info("Enviando resultados das ferramentas de volta ao LLM...")
+            final_response = llm.invoke(messages, config=config)
+            reply = final_response.content
+        else:
+            reply = response.content
+            
+        return {"reply": reply}
     except Exception as e:
         logger.exception("Falha na execução do agente de IA")
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/ai/index-product")
+
 async def index_product(req: IndexProductRequest):
     embedder = get_embeddings_model()
     if not embedder:

@@ -15,6 +15,7 @@ Explore os tópicos detalhados clicando nos links abaixo:
 3. **[Ferramentas do Agente (Agent Tools)](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/agent-tools.md)**: Descrição detalhada de cada ferramenta ativa do agente (`get_product_stock`, `search_semantic_catalog`) e guia de como adicionar novas ferramentas.
 4. **[Integração com pgvector](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/database-pgvector.md)**: Ativação da extensão de busca vetorial no PostgreSQL, sugestão de schema de banco de dados e exemplos de busca de similaridade semântica (RAG).
 5. **[Referência dos Endpoints da API](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/api-endpoints.md)**: Documentação das rotas HTTP do FastAPI, payloads em formato JSON e comandos cURL para testes rápidos no terminal.
+6. **[Integração da IA no Front-End](file:///c:/Users/Brayan/Desktop/Nexa-Solution/DOCS/ai/frontend-integration.md)**: Requisitos da interface, regra de negócio do seletor de modelos com Modal de confirmação e componente React de exemplo.
 
 ---
 

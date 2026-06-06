@@ -11,5 +11,4 @@ pgvector>=0.2.5,<0.3.0
 psycopg[binary]>=3.1,<4.0
 langchain-groq>=0.1.0,<0.2.0
 sentence-transformers
-
-
+langchain-anthropic==0.1.4
