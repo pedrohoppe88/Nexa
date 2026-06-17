@@ -89,6 +89,28 @@ services:
     volumes:
       - ./ai_service:/app
 
+  rastreability-service:
+    build:
+      context: ./services/rastreability
+      dockerfile: Dockerfile
+    container_name: nexa-rastreability-service
+    env_file:
+      - ./.env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-nexa}
+      POSTGRES_USER: ${POSTGRES_USER:-nexa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexa}
+    ports:
+      - "8002:8002"
+    depends_on:
+      - db
+      - backend
+    volumes:
+      - ./services/rastreability:/app
+
 volumes:
+
   nexa_postgres_data:
   nexa_whatsapp_auth:

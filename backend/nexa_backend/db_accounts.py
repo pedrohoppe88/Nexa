@@ -10,16 +10,38 @@ def create_account(*, email: str, password: str, name: str, company: str | None,
     with connection.cursor() as cursor:
         try:
             enc_key = str(getattr(settings, "DATA_ENCRYPTION_KEY", "") or "").strip()
+            # A função no SQL pode ter duas assinaturas diferentes:
+            # - create_account(email, password, name, company, role)
+            # - create_account(email, password, name, company, enc_key, role)
+            # Para evitar erros de “function does not exist” por tipos genéricos (unknown),
+            # forçamos casts para text.
+            # Assinatura real (conforme SQL bootstrap):
+            # - create_account(email text, password text)
+            # - create_account(email text, password text, name text, company text)
+            # - create_account(email text, password text, name text, company text, enc_key text)
+            # Obs: o “role” não faz parte da assinatura de create_account neste schema.
+            # Assim, para manter compatibilidade, chamamos a assinatura existente e
+            # depois ajustamos o role na tabela (se necessário).
             if enc_key:
                 cursor.execute(
-                    "select public.create_account(%s, %s, %s, %s, %s, %s)",
-                    [email, password, name, company, enc_key, role],
+                    """
+                    select public.create_account(
+                      %s::text, %s::text, %s::text, %s::text, %s::text
+                    )
+                    """,
+                    [email, password, name, company, enc_key],
                 )
             else:
                 cursor.execute(
-                    "select public.create_account(%s, %s, %s, %s, %s)",
-                    [email, password, name, company, role],
+                    """
+                    select public.create_account(
+                      %s::text, %s::text, %s::text, %s::text
+                    )
+                    """,
+                    [email, password, name, company],
                 )
+
+
         except IntegrityError as exc:
             raise ValueError("email_exists") from exc
         account_id = cursor.fetchone()[0]

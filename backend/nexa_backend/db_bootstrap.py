@@ -24,32 +24,11 @@ def ensure_schema() -> bool:
             """
         )
         table_regclass, create_fn, auth_fn, required_columns = cursor.fetchone()
-        if (
-            table_regclass is not None
-            and create_fn is not None
-            and auth_fn is not None
-            and int(required_columns) == 2
-        ):
-            sql_dir = Path(__file__).resolve().parent.parent / "sql"
-            sql_files = [
-                sql_dir / "00_extensions.sql",
-                sql_dir / "10_accounts.sql",
-                sql_dir / "20_accounts_functions.sql",
-                sql_dir / "30_clients.sql",
-                sql_dir / "40_products.sql",
-                sql_dir / "50_embeddings.sql",
-                sql_dir / "50_inventory.sql",
-                sql_dir / "60_finance.sql",
-                sql_dir / "70_audit_logs.sql",
-            ]
-            for sql_path in sql_files:
-                if sql_path.name == "50_embeddings.sql" and not has_vector:
-                    continue
-                cursor.execute(sql_path.read_text(encoding="utf-8"))
-            return False
 
         sql_dir = Path(__file__).resolve().parent.parent / "sql"
-        sql_files = [
+
+        # Bootstrap do core (como já existia)
+        sql_files_core = [
             sql_dir / "00_extensions.sql",
             sql_dir / "10_accounts.sql",
             sql_dir / "20_accounts_functions.sql",
@@ -60,8 +39,27 @@ def ensure_schema() -> bool:
             sql_dir / "60_finance.sql",
             sql_dir / "70_audit_logs.sql",
         ]
-        for sql_path in sql_files:
-            if sql_path.name == "50_embeddings.sql" and not has_vector:
-                continue
-            cursor.execute(sql_path.read_text(encoding="utf-8"))
+
+        # Bootstrap traceability SEMPRE (para garantir que as tabelas existam)
+        sql_traceability = sql_dir / "80_traceability.sql"
+
+        schema_ok = (
+            table_regclass is not None
+            and create_fn is not None
+            and auth_fn is not None
+            and int(required_columns) == 2
+        )
+
+        if not schema_ok:
+            for sql_path in sql_files_core:
+                if sql_path.name == "50_embeddings.sql" and not has_vector:
+                    continue
+                cursor.execute(sql_path.read_text(encoding="utf-8"))
+
+        # Sempre aplicar o módulo de rastreabilidade
+        # (idempotente via IF NOT EXISTS, então não há risco de duplicar)
+        if sql_traceability.exists():
+            cursor.execute(sql_traceability.read_text(encoding="utf-8"))
+
+        # Retorna True apenas para indicar que tentou garantir schema
         return True

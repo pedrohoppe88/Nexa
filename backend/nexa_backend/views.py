@@ -166,7 +166,7 @@ def _access_token_for_account_id(account_id: int, role: str = "user") -> str:
     )
 
 
-def _account_id_from_access_token(raw: str) -> tuple[int, str] | None:
+def _account_id_from_access_token(raw: str, request: HttpRequest | None = None) -> int | None:
     payload = _jwt_decode(raw)
     if not payload:
         return None
@@ -176,22 +176,23 @@ def _account_id_from_access_token(raw: str) -> tuple[int, str] | None:
     role = payload.get("role", "user")
     if not isinstance(account_id, int):
         return None
-    return int(account_id), str(role)
+    
+    if request:
+        request.account_id = int(account_id)
+        request.user_id = int(account_id)
+        request.user_role = str(role)
+        
+    return int(account_id)
 
 
-def _account_id_from_bearer(request: HttpRequest) -> tuple[int, str] | None:
+def _account_id_from_bearer(request: HttpRequest) -> int | None:
     auth = request.headers.get("Authorization") or ""
     token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
     if not token:
         return None
     if len(token) > 4096 or "\x00" in token or _has_control_chars(token):
         return None
-    res = _account_id_from_access_token(token)
-    if res:
-        # Inject into request for convenience
-        request.account_id, request.user_role = res
-        request.user_id = res[0]
-    return res
+    return _account_id_from_access_token(token, request=request)
 
 
 def _is_strong_password(password: str) -> bool:
@@ -861,7 +862,7 @@ def register_view(request: HttpRequest) -> JsonResponse:
         accept_terms=True,
         accept_privacy=True,
     )
-    access_token = _access_token_for_account_id(account_id)
+    access_token = _access_token_for_account_id(account_id, role=user.get("role", "user"))
     existing_refresh = request.COOKIES.get("nexa_refresh") or ""
     if existing_refresh and _is_plausible_refresh_token(existing_refresh):
         revoke_refresh_token(token=existing_refresh)
