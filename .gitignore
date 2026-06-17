@@ -24,6 +24,7 @@ __pycache__/
 .venv/
 venv/
 env/
+env.example
 
 ### Baileys (SECRETO)
 whatsapp/auth_state/
