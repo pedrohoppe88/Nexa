@@ -1,13 +1,30 @@
-# Documentação — Nexa Solution
+# Nexa Solution
 
-> Documentação técnica da plataforma **Nexa Solution** (APIs + front-end).
-> **Fonte da verdade**: o código em `services/` (APIs), `gateway/` (proxy) e `front-end/` (SPA). Esta doc reflete a implementação atual; se algo divergir, abra uma issue.
+A **Nexa Solution** é uma plataforma web (SPA + APIs) para gerir o ciclo comercial de uma empresa — desde **clientes (CRM)** e **histórico de compras** até **produtos**, **estoque (lotes/FEFO/alertas)** e **vendas/dashboard**. A aplicação é multi-tenant (isolamento por `account_id`) e integra também **WhatsApp** via microserviço (Baileys).
+
+> **Documentação técnica** (APIs + front-end). **Fonte da verdade**: o código em `services/` (APIs), `gateway/` (proxy) e `front-end/` (SPA). Esta doc reflete a implementação atual; se algo divergir, abra uma issue.
 
 ---
 
-## Índice
+## Documentação de visão rápida
+
+Para entender o projeto rapidamente, use estes arquivos (na pasta `DOCS/`):
+
+- **Visão geral & Arquitetura**: [DOCS/01-overview.md](./DOCS/01-overview.md)
+- **Autenticação**: [DOCS/02-authentication.md](./DOCS/02-authentication.md)
+- **Referência da API**: [DOCS/03-api-reference.md](./DOCS/03-api-reference.md)
+- **Modelos de dados**: [DOCS/04-data-models.md](./DOCS/04-data-models.md)
+- **Segurança**: [DOCS/09-security.md](./DOCS/09-security.md)
+- **Privacidade & LGPD**: [DOCS/10-privacy-lgpd.md](./DOCS/10-privacy-lgpd.md)
+- **Deploy & Infraestrutura**: [DOCS/07-deployment.md](./DOCS/07-deployment.md)
+- **Módulo de Clientes (CRM + compras)**: [DOCS/11-clients.md](./DOCS/11-clients.md)
+
+---
+
+## Documentação técnica
 
 | #  | Documento | Descrição |
+
 |----|-----------|-----------|
 | 01 | [Visão geral & Arquitetura](./DOCS/01-overview.md) | Stack, estrutura, fluxos principais |
 | 02 | [Autenticação](./DOCS/02-authentication.md) | JWT HS256, refresh rotativo, throttle de login |
@@ -95,10 +112,3 @@ Nexa-Solution/
 | 2026-05-28 | 3.4.1  | Documenta retry inteligente no `Status` (health-check real + `state.from` para voltar à origem) e que `403` em rotas autenticadas agora dispara logout em vez de `/status/403` |
 | 2026-05-28 | 3.5.0  | Documenta módulo Produtos: `GET/POST /api/products`, `GET/PUT/DELETE /api/products/:id`, tabela `public.products`, SKU/barcode únicos por conta, página `/produtos` |
 | 2026-06-06 | 3.6.0  | Arquitetura: adiciona gateway Nginx e separa APIs em microserviços (`services/core` e `services/products`) mantendo o mesmo contrato `/api/*` |
-| 2026-06-06 | 3.6.1  | UI: tema padrão migra para verde (paleta `agro`) e ajustes visuais no fluxo de autenticação (login/registro) |
-| 2026-06-06 | 3.7.0  | Arquitetura: isola `auth-service` e `clients-service` como microserviços independentes; gateway com trailing slash flexível |
-| 2026-06-06 | 3.8.0  | Novo microserviço `inventory-service`: gestão de estoque com lotes, FEFO, movimentações, alertas e motivos de perda customizados |
-| 2026-06-06 | 3.8.1  | Landing page com cards por cor, modal de novo cliente responsivo, destaque de cadeia produtiva |
-| 2026-06-06 | 3.8.2  | IA: busca semântica local com sentence-transformers (RAG), documentação de agent tools |
-| 2026-06-06 | 3.9.0  | Docs: sincronização completa — cria `15-inventory.md`, atualiza diagrama, índice, estrutura, modelos de dados e referência de API |
-
