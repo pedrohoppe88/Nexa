@@ -2,54 +2,57 @@
 
 A **Nexa Solution** é uma plataforma web (SPA + APIs) para gerir o ciclo comercial de uma empresa — desde **clientes (CRM)** e **histórico de compras** até **produtos**, **estoque (lotes/FEFO/alertas)**, **vendas/dashboard** e um **portal B2B para clientes compradores**. A aplicação é multi-tenant (isolamento por `account_id`) e integra também **WhatsApp** via microserviço (Baileys).
 
-## Executar a demonstração (guia rápido para recrutadores)
-
-O projeto oferece gestão de clientes, produtos, lotes de estoque, vendas e um portal B2B para compradores. A interface usa **React, TypeScript, Vite e Tailwind CSS**; a API usa **Python, Django e PostgreSQL**; os serviços são executados com **Docker Compose**.
+## Executar o projeto localmente
 
 ### Pré-requisitos
 
 - Git
-- Docker Desktop instalado e em execução (com Docker Compose)
+- Docker instalado e em execução, com Docker Compose
 
-### Iniciar no Windows
+### Configurar o ambiente
 
-1. Abra o PowerShell na pasta do projeto.
-2. Crie o `.env` local a partir do modelo, sem sobrescrever um arquivo já existente:
+Crie o arquivo `.env` local a partir do exemplo. No Windows (PowerShell):
 
-   ```powershell
-   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-   ```
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
 
-3. Configure as variáveis necessárias no `.env`. Consulte [DOCS/06-environment.md](./DOCS/06-environment.md). Não compartilhe nem versione esse arquivo.
-4. Construa e inicie a aplicação:
+No macOS/Linux:
 
-   ```powershell
-   docker compose up -d --build
-   ```
+```bash
+test -f .env || cp .env.example .env
+```
 
-5. Abra no navegador:
-   - **Aplicação:** [http://localhost:5173](http://localhost:5173)
-   - **Criar a primeira conta:** [http://localhost:5173/register](http://localhost:5173/register)
-   - **Documentação da API:** [http://localhost:8000/api/docs](http://localhost:8000/api/docs)
+Configure no `.env` as variáveis necessárias para os serviços que deseja executar. Consulte [DOCS/06-environment.md](./DOCS/06-environment.md). Não compartilhe nem versione esse arquivo.
 
-Não há credenciais de demonstração padrão. Crie uma conta fornecedora e, após entrar, cadastre um cliente com acesso ao portal e um produto com estoque. O comprador entra em `/portal-b2b/login`, cria um pedido e aguarda a aprovação da fornecedora em **Expedição**. Após a aprovação, o comprador pode clicar em **Pagar (simulado)**.
+### Iniciar
 
-> O pagamento B2B é demonstrativo: não cobra dinheiro nem se conecta a banco, cartão ou PIX.
+Na raiz do projeto, construa e inicie os serviços:
 
-Para verificar os serviços e acompanhar os logs:
+```bash
+docker compose up -d --build
+```
+
+Quando os containers estiverem prontos, acesse:
+
+- Aplicação: [http://localhost:5173](http://localhost:5173)
+- Cadastro de conta: [http://localhost:5173/register](http://localhost:5173/register)
+- Documentação da API: [http://localhost:8000/api/docs](http://localhost:8000/api/docs)
+
+Verifique o estado dos serviços e acompanhe os logs:
 
 ```powershell
 docker compose ps
 docker compose logs -f backend front-end
 ```
 
-Para parar os serviços sem apagar o banco local:
+Para parar os serviços sem remover os dados persistidos:
 
 ```powershell
 docker compose down
 ```
 
-### Validar o projeto
+### Executar verificações
 
 ```powershell
 docker compose exec -T backend python manage.py check
