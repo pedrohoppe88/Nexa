@@ -3,7 +3,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from django.conf import settings
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 
 
 def create_account(*, email: str, password: str, name: str, company: str | None, role: str = "user") -> int:
@@ -48,11 +48,116 @@ def create_account(*, email: str, password: str, name: str, company: str | None,
         return int(account_id)
 
 
+def create_or_reset_client_portal_account(
+    *,
+    supplier_account_id: int,
+    client_id: int,
+    password: str,
+) -> dict:
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT name, email, company, status
+                    FROM public.clients
+                    WHERE id = %s AND account_id = %s
+                    FOR UPDATE
+                    """,
+                    [client_id, supplier_account_id],
+                )
+                client = cursor.fetchone()
+                if not client:
+                    raise ValueError("client_not_found")
+                if client[3] != "ativo":
+                    raise ValueError("client_inactive")
+
+                name, email, company = client[0], str(client[1]), client[2]
+                cursor.execute(
+                    "SELECT id FROM public.accounts WHERE client_id = %s FOR UPDATE",
+                    [client_id],
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    account_id = int(existing[0])
+                    cursor.execute(
+                        """
+                        UPDATE public.accounts
+                        SET email = %s,
+                            name = %s,
+                            password_hash = crypt(%s, gen_salt('bf', 10)),
+                            is_active = TRUE,
+                            access_status = 'ATIVO',
+                            must_change_password = FALSE
+                        WHERE id = %s
+                        """,
+                        [email, name, password, account_id],
+                    )
+                    action = "updated"
+                else:
+                    account_id = create_account(
+                        email=email,
+                        password=password,
+                        name=name,
+                        company=company or None,
+                    )
+                    cursor.execute(
+                        """
+                        UPDATE public.accounts
+                        SET client_id = %s, access_status = 'ATIVO', must_change_password = FALSE
+                        WHERE id = %s
+                        """,
+                        [client_id, account_id],
+                    )
+                    action = "created"
+
+        return {"id": account_id, "email": email, "action": action}
+    except IntegrityError as exc:
+        raise ValueError("email_exists") from exc
+
+
+def get_client_portal_context(account_id: int) -> dict | None:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT a.client_id, c.account_id, a.is_active, a.access_status, c.status
+            FROM public.accounts a
+            LEFT JOIN public.clients c ON c.id = a.client_id
+            WHERE a.id = %s
+            """,
+            [account_id],
+        )
+        row = cursor.fetchone()
+
+    if not row or row[0] is None:
+        return None
+
+    return {
+        "client_id": int(row[0]),
+        "supplier_account_id": int(row[1]) if row[1] is not None else None,
+        "active": bool(row[2]) and row[3] == "ATIVO" and row[4] == "ativo",
+    }
+
+
 def authenticate_account(*, email: str, password: str) -> tuple[int, str] | None:
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            select a.id, a.role, (a.is_active AND a.password_hash = crypt(%s, a.password_hash)) AS ok
+            select a.id, a.role,
+                   (
+                     a.is_active
+                     AND a.access_status = 'ATIVO'
+                     AND a.password_hash = crypt(%s, a.password_hash)
+                     AND (
+                       a.client_id IS NULL
+                       OR EXISTS (
+                         SELECT 1
+                         FROM public.clients c
+                         WHERE c.id = a.client_id
+                           AND c.status = 'ativo'
+                       )
+                     )
+                   ) AS ok
             from public.accounts a
             where a.email = %s
             """,
@@ -263,33 +368,37 @@ def get_account_by_id(account_id: int) -> dict:
             cursor.execute(
                 """
                 select
-                  id,
-                  email,
-                  name,
+                  a.id,
+                  a.email,
+                  a.name,
                   case
-                    when company is not null then company
-                    when company_enc is not null then public.decrypt_text_aes256(company_enc, %s)
+                  when a.company is not null then a.company
+                  when a.company_enc is not null then public.decrypt_text_aes256(a.company_enc, %s)
                     else null
                   end as company,
-                  role
-                from public.accounts
-                where id = %s
+                  a.role,
+                  a.client_id
+                from public.accounts a
+                where a.id = %s
                 """,
                 [enc_key, account_id],
             )
         else:
             cursor.execute(
-                "select id, email, name, company, role from public.accounts where id = %s",
+                "select id, email, name, company, role, client_id from public.accounts where id = %s",
                 [account_id],
             )
         row = cursor.fetchone()
         if not row:
             return {"id": account_id}
 
-        id_, email, name, company, role = row
+        id_, email, name, company, role, client_id = row
         if name is None:
             name = str(email).split("@")[0]
         user = {"id": int(id_), "email": str(email), "name": str(name), "role": str(role)}
+        user["accountType"] = "buyer" if client_id is not None else "company"
+        if client_id is not None:
+            user["clientId"] = int(client_id)
         if company:
             user["company"] = str(company)
         return user

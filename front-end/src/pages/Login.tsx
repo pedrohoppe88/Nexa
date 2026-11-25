@@ -4,10 +4,10 @@ import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react'
 import AuthLayout from '../components/AuthLayout'
 import { useAuth } from '../context/AuthContext'
 
-export default function Login() {
+export default function Login({ clientPortal = false }: { clientPortal?: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login } = useAuth()
+  const { login, logout } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -24,8 +24,13 @@ export default function Login() {
     }
     try {
       setLoading(true)
-      await login(email, password)
-      navigate('/dashboard')
+      const authenticatedUser = await login(email, password)
+      if (clientPortal && authenticatedUser.accountType !== 'buyer') {
+        logout()
+        setError('Esta conta não está vinculada a um cliente comprador.')
+        return
+      }
+      navigate(authenticatedUser.accountType === 'buyer' ? '/portal-b2b' : '/dashboard')
     } catch (err) {
       const status = Number((err as any)?.status || 0)
       if (status === 429) {
@@ -47,7 +52,10 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout title="Bem-vindo de volta" subtitle="Acesse sua conta para continuar.">
+    <AuthLayout
+      title={clientPortal ? 'Acesse o Portal B2B' : 'Bem-vindo de volta'}
+      subtitle={clientPortal ? 'Entre com as credenciais fornecidas pela empresa.' : 'Acesse sua conta para continuar.'}
+    >
       <form
         id="login-form"
         data-testid="login-form"
@@ -55,7 +63,9 @@ export default function Login() {
         className="space-y-5"
       >
         <div>
-          <label className="label" htmlFor="login-email">E-mail corporativo</label>
+          <label className="label" htmlFor="login-email">
+            {clientPortal ? 'E-mail cadastrado pela empresa' : 'E-mail corporativo'}
+          </label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -65,7 +75,7 @@ export default function Login() {
               type="email"
               autoComplete="email"
               className="input pl-10"
-              placeholder="voce@empresa.com"
+              placeholder={clientPortal ? 'cliente@email.com' : 'voce@empresa.com'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -189,16 +199,33 @@ export default function Login() {
           </button>
         </div>
 
-        <p className="text-center text-sm text-slate-600">
-          Não tem conta?{' '}
-          <Link
-            to="/register"
-            data-testid="login-register-link"
-            className="font-semibold text-agro-600 hover:text-agro-700"
-          >
-            Cadastre sua empresa
-          </Link>
-        </p>
+        {clientPortal ? (
+          <p className="text-center text-sm text-slate-600">
+            É uma empresa fornecedora?{' '}
+            <Link to="/login" className="font-semibold text-agro-600 hover:text-agro-700">
+              Acesse o login da empresa
+            </Link>
+          </p>
+        ) : (
+          <>
+            <p className="text-center text-sm text-slate-600">
+              Cliente comprador?{' '}
+              <Link to="/portal-b2b/login" className="font-semibold text-agro-600 hover:text-agro-700">
+                Acesse o Portal B2B
+              </Link>
+            </p>
+            <p className="text-center text-sm text-slate-600">
+              Não tem conta?{' '}
+              <Link
+                to="/register"
+                data-testid="login-register-link"
+                className="font-semibold text-agro-600 hover:text-agro-700"
+              >
+                Cadastre sua empresa
+              </Link>
+            </p>
+          </>
+        )}
       </form>
     </AuthLayout>
   )

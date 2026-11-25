@@ -6,12 +6,14 @@ export type User = {
   email: string
   company?: string
   role: 'user' | 'super_admin'
+  accountType?: 'company' | 'buyer'
+  clientId?: number
 }
 
 type AuthContextValue = {
   user: User | null
   token: string | null
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string) => Promise<User>
   register: (data: {
     name: string
     email: string
@@ -129,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
         setToken(data.accessToken)
         setUser(data.user)
+        return data.user
       },
       register: async (data) => {
         const res = await postJson<{ accessToken: string; user: User }>('/api/auth/register', {

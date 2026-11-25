@@ -2,7 +2,7 @@ import json
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 
 from nexa_backend.db_finance import create_sale_receivables, upsert_sale_revenue
 
@@ -384,117 +384,132 @@ def update_client(
     company: str | None,
     status: str,
 ) -> dict | None:
-    with connection.cursor() as cursor:
-        try:
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            try:
+                cursor.execute(
+                    """
+                    update public.clients
+                    set
+                      name = %s,
+                      email = %s,
+                      phone = %s,
+                      cpf_cnpj = %s,
+                      client_type = %s,
+                      birth_date = %s,
+                      city = %s,
+                      state = %s,
+                      cep = %s,
+                      address_street = %s,
+                      address_number = %s,
+                      address_complement = %s,
+                      address_neighborhood = %s,
+                      address = %s,
+                      social = %s,
+                      preferences = %s::jsonb,
+                      company = %s,
+                      status = %s,
+                      updated_at = now()
+                    where account_id = %s
+                      and id = %s
+                    returning id
+                    """,
+                    [
+                        str(name),
+                        str(email),
+                        str(phone) if phone else None,
+                        str(cpf_cnpj) if cpf_cnpj else None,
+                        str(client_type) if client_type else None,
+                        str(birth_date) if birth_date else None,
+                        str(city) if city else None,
+                        str(state) if state else None,
+                        str(cep) if cep else None,
+                        str(address_street) if address_street else None,
+                        str(address_number) if address_number else None,
+                        str(address_complement) if address_complement else None,
+                        str(address_neighborhood) if address_neighborhood else None,
+                        str(address) if address else None,
+                        str(social) if social else None,
+                        json.dumps(preferences if isinstance(preferences, dict) else {}),
+                        str(company) if company else None,
+                        str(status),
+                        int(account_id),
+                        int(client_id),
+                    ],
+                )
+                updated = cursor.fetchone()
+                if not updated:
+                    return None
+
+                cursor.execute(
+                    """
+                    UPDATE public.accounts a
+                    SET email = %s, name = %s
+                    FROM public.clients c
+                    WHERE a.client_id = c.id
+                      AND c.account_id = %s
+                      AND c.id = %s
+                    """,
+                    [str(email), str(name), int(account_id), int(client_id)],
+                )
+            except IntegrityError as exc:
+                msg = str(exc).lower()
+                if "clients_account_cpf_cnpj_uidx" in msg:
+                    raise ValueError("cpf_cnpj_exists") from exc
+                raise ValueError("email_exists") from exc
+            if not updated:
+                return None
+
             cursor.execute(
                 """
-                update public.clients
-                set
-                  name = %s,
-                  email = %s,
-                  phone = %s,
-                  cpf_cnpj = %s,
-                  client_type = %s,
-                  birth_date = %s,
-                  city = %s,
-                  state = %s,
-                  cep = %s,
-                  address_street = %s,
-                  address_number = %s,
-                  address_complement = %s,
-                  address_neighborhood = %s,
-                  address = %s,
-                  social = %s,
-                  preferences = %s::jsonb,
-                  company = %s,
-                  status = %s,
-                  updated_at = now()
-                where account_id = %s
-                  and id = %s
-                returning id
+                select
+                  id,
+                  name,
+                  email,
+                  phone,
+                  cpf_cnpj,
+                  client_type,
+                  birth_date,
+                  city,
+                  state,
+                  cep,
+                  address_street,
+                  address_number,
+                  address_complement,
+                  address_neighborhood,
+                  address,
+                  social,
+                  preferences,
+                  company,
+                  status,
+                  last_contact_at,
+                  total_spend_cents,
+                  coalesce(pagg.purchases_count, 0) as purchases_count,
+                  coalesce(pagg.avg_ticket_cents, 0) as avg_ticket_cents,
+                  pagg.recurrence_days as recurrence_days,
+                  pagg.last_purchase_at as last_purchase_at
+                from public.clients c
+                left join lateral (
+                  select
+                    count(*)::int as purchases_count,
+                    round(avg(amount_cents))::bigint as avg_ticket_cents,
+                    case
+                      when count(*) >= 2
+                        then round(extract(epoch from (max(purchased_at) - min(purchased_at))) / 86400 / (count(*) - 1))::int
+                      else null
+                    end as recurrence_days,
+                    max(purchased_at) as last_purchase_at
+                  from public.client_purchases p
+                  where p.account_id = c.account_id
+                    and p.client_id = c.id
+                ) pagg on true
+                where c.account_id = %s
+                  and c.id = %s
                 """,
-                [
-                    str(name),
-                    str(email),
-                    str(phone) if phone else None,
-                    str(cpf_cnpj) if cpf_cnpj else None,
-                    str(client_type) if client_type else None,
-                    str(birth_date) if birth_date else None,
-                    str(city) if city else None,
-                    str(state) if state else None,
-                    str(cep) if cep else None,
-                    str(address_street) if address_street else None,
-                    str(address_number) if address_number else None,
-                    str(address_complement) if address_complement else None,
-                    str(address_neighborhood) if address_neighborhood else None,
-                    str(address) if address else None,
-                    str(social) if social else None,
-                    json.dumps(preferences if isinstance(preferences, dict) else {}),
-                    str(company) if company else None,
-                    str(status),
-                    int(account_id),
-                    int(client_id),
-                ],
+                [int(account_id), int(client_id)],
             )
-        except IntegrityError as exc:
-            msg = str(exc).lower()
-            if "clients_account_cpf_cnpj_uidx" in msg:
-                raise ValueError("cpf_cnpj_exists") from exc
-            raise ValueError("email_exists") from exc
-        updated = cursor.fetchone()
-        if not updated:
-            return None
-
-        cursor.execute(
-            """
-            select
-              id,
-              name,
-              email,
-              phone,
-              cpf_cnpj,
-              client_type,
-              birth_date,
-              city,
-              state,
-              cep,
-              address_street,
-              address_number,
-              address_complement,
-              address_neighborhood,
-              address,
-              social,
-              preferences,
-              company,
-              status,
-              last_contact_at,
-              total_spend_cents,
-              coalesce(pagg.purchases_count, 0) as purchases_count,
-              coalesce(pagg.avg_ticket_cents, 0) as avg_ticket_cents,
-              pagg.recurrence_days as recurrence_days,
-              pagg.last_purchase_at as last_purchase_at
-            from public.clients c
-            left join lateral (
-              select
-                count(*)::int as purchases_count,
-                round(avg(amount_cents))::bigint as avg_ticket_cents,
-                case
-                  when count(*) >= 2
-                    then round(extract(epoch from (max(purchased_at) - min(purchased_at))) / 86400 / (count(*) - 1))::int
-                  else null
-                end as recurrence_days,
-                max(purchased_at) as last_purchase_at
-              from public.client_purchases p
-              where p.account_id = c.account_id
-                and p.client_id = c.id
-            ) pagg on true
-            where c.account_id = %s
-              and c.id = %s
-            """,
-            [int(account_id), int(client_id)],
-        )
-        row = cursor.fetchone()
-        return _row_to_client(row) if row else None
+            row = cursor.fetchone()
+            return _row_to_client(row) if row else None
 
 
 def delete_client(*, account_id: int, client_id: int) -> bool:

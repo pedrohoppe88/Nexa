@@ -11,6 +11,7 @@ import {
   MessageCircle,
   Package,
   History,
+  KeyRound,
   Pencil,
   Phone,
   Plus,
@@ -286,6 +287,13 @@ export default function Clients() {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [portalAccessTarget, setPortalAccessTarget] = useState<Client | null>(null)
+  const [portalPassword, setPortalPassword] = useState('')
+  const [portalPasswordConfirm, setPortalPasswordConfirm] = useState('')
+  const [portalAccessBusy, setPortalAccessBusy] = useState(false)
+  const [portalAccessError, setPortalAccessError] = useState<string | null>(null)
+  const [portalAccessSuccess, setPortalAccessSuccess] = useState<string | null>(null)
+  const [portalAccessCredentialPassword, setPortalAccessCredentialPassword] = useState('')
 
   const [newClientName, setNewClientName] = useState('')
   const [newClientEmail, setNewClientEmail] = useState('')
@@ -303,6 +311,10 @@ export default function Clients() {
   const [newClientPreferencesText, setNewClientPreferencesText] = useState('')
   const [newClientSocial, setNewClientSocial] = useState('')
   const [newClientStatus, setNewClientStatus] = useState<ClientStatus>('ativo')
+  const [newClientPortalAccess, setNewClientPortalAccess] = useState(true)
+  const [newClientPortalPassword, setNewClientPortalPassword] = useState('')
+  const [newClientPortalPasswordConfirm, setNewClientPortalPasswordConfirm] = useState('')
+  const [clientCreateBusy, setClientCreateBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [cpfCnpjError, setCpfCnpjError] = useState<string | null>(null)
   const [cepLookupBusy, setCepLookupBusy] = useState(false)
@@ -510,6 +522,10 @@ export default function Clients() {
     setNewClientPreferencesText('')
     setNewClientSocial('')
     setNewClientStatus('ativo')
+    setNewClientPortalAccess(true)
+    setNewClientPortalPassword('')
+    setNewClientPortalPasswordConfirm('')
+    setClientCreateBusy(false)
     setCepLookupError(null)
     setCepLookupBusy(false)
     setPurchases([])
@@ -611,6 +627,10 @@ export default function Clients() {
     setNewClientPreferencesText('')
     setNewClientSocial('')
     setNewClientStatus('ativo')
+    setNewClientPortalAccess(false)
+    setNewClientPortalPassword('')
+    setNewClientPortalPasswordConfirm('')
+    setClientCreateBusy(false)
     setCepLookupError(null)
     setCepLookupBusy(false)
     setPurchases([])
@@ -837,8 +857,25 @@ export default function Clients() {
       return
     }
     if (isEditing && !hasEditChanges) return
+    if (!isEditing && newClientPortalAccess) {
+      if (newClientPortalPassword !== newClientPortalPasswordConfirm) {
+        setFormError('As senhas do Portal B2B não coincidem.')
+        return
+      }
+      if (
+        newClientPortalPassword.length < 12 ||
+        !/[a-z]/.test(newClientPortalPassword) ||
+        !/[A-Z]/.test(newClientPortalPassword) ||
+        !/[0-9]/.test(newClientPortalPassword) ||
+        !/[^A-Za-z0-9\s]/.test(newClientPortalPassword)
+      ) {
+        setFormError('A senha do portal precisa ter 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.')
+        return
+      }
+    }
 
     setFormError(null)
+    setClientCreateBusy(true)
     try {
       if (isEditing) {
         const res = await requestJson<{ client: Client }>(`/api/clients/${editingId}`, {
@@ -892,6 +929,42 @@ export default function Clients() {
       })
       setClients((prev) => [res.client, ...prev])
       closeModal()
+      if (newClientPortalAccess) {
+        setPortalAccessBusy(true)
+        setPortalAccessError(null)
+        setPortalAccessSuccess(null)
+        setPortalAccessCredentialPassword('')
+        setPortalAccessCredentialPassword('')
+        try {
+          const access = await requestJson<{ access: { action: 'created' | 'updated' }; loginPath: string }>(
+            `/api/clients/${res.client.id}/portal-access`,
+            { method: 'POST', token, body: { password: newClientPortalPassword } },
+          )
+          setPortalAccessTarget(res.client)
+          setPortalAccessCredentialPassword(newClientPortalPassword)
+          setPortalAccessSuccess(
+            `Acesso ${access.access.action === 'created' ? 'criado' : 'atualizado'}.`,
+          )
+        } catch (accessError) {
+          setPortalAccessTarget(res.client)
+          setPortalPassword(newClientPortalPassword)
+          setPortalPasswordConfirm(newClientPortalPassword)
+          if (accessError instanceof ApiRequestError && accessError.code === 'weak_password') {
+            setPortalAccessError('Use uma senha com pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.')
+          } else if (accessError instanceof ApiRequestError && accessError.code === 'client_inactive') {
+            setPortalAccessError('Ative o cadastro do cliente antes de criar o acesso.')
+          } else if (accessError instanceof ApiRequestError && accessError.code === 'email_exists') {
+            setPortalAccessError('Este e-mail já está associado a outra conta. Atualize o cadastro do cliente.')
+          } else if (accessError instanceof ApiRequestError && accessError.status === 401) {
+            setPortalAccessTarget(null)
+            handleSessionExpired()
+          } else {
+            setPortalAccessError('Cliente cadastrado, mas não foi possível criar o acesso. Tente novamente por esta janela.')
+          }
+        } finally {
+          setPortalAccessBusy(false)
+        }
+      }
     } catch (err) {
       if (err instanceof ApiRequestError && (err.status === 401 || err.code === 'unauthorized')) {
         handleSessionExpired()
@@ -910,6 +983,8 @@ export default function Clients() {
         return
       }
       setFormError('Não foi possível salvar o cliente.')
+    } finally {
+      setClientCreateBusy(false)
     }
   }
 
@@ -933,6 +1008,61 @@ export default function Clients() {
     } finally {
       setDeleteBusy(false)
     }
+  }
+
+  async function onSavePortalAccess(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!token || !portalAccessTarget) return
+    if (portalPassword !== portalPasswordConfirm) {
+      setPortalAccessError('As senhas informadas não coincidem.')
+      return
+    }
+
+    setPortalAccessBusy(true)
+    setPortalAccessError(null)
+    setPortalAccessSuccess(null)
+    try {
+      const result = await requestJson<{ access: { action: 'created' | 'updated' }; loginPath: string }>(
+        `/api/clients/${portalAccessTarget.id}/portal-access`,
+        { method: 'POST', token, body: { password: portalPassword } },
+      )
+      setPortalAccessCredentialPassword(portalPassword)
+      setPortalPassword('')
+      setPortalPasswordConfirm('')
+      setPortalAccessSuccess(
+        `Acesso ${result.access.action === 'created' ? 'criado' : 'atualizado'}.`,
+      )
+    } catch (err) {
+      if (err instanceof ApiRequestError && (err.status === 401 || err.code === 'unauthorized')) {
+        setPortalAccessTarget(null)
+        handleSessionExpired()
+        return
+      }
+      if (err instanceof ApiRequestError && err.code === 'weak_password') {
+        setPortalAccessError('Use uma senha com pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.')
+        return
+      }
+      if (err instanceof ApiRequestError && err.code === 'client_inactive') {
+        setPortalAccessError('Ative o cadastro do cliente antes de criar o acesso.')
+        return
+      }
+      if (err instanceof ApiRequestError && err.code === 'email_exists') {
+        setPortalAccessError('Este e-mail já está associado a outra conta. Atualize o cadastro do cliente.')
+        return
+      }
+      setPortalAccessError('Não foi possível criar o acesso do cliente. Tente novamente.')
+    } finally {
+      setPortalAccessBusy(false)
+    }
+  }
+
+  function closePortalAccessModal() {
+    setPortalAccessTarget(null)
+    setPortalPassword('')
+    setPortalPasswordConfirm('')
+    setPortalAccessError(null)
+    setPortalAccessSuccess(null)
+    setPortalAccessCredentialPassword('')
   }
 
   return (
@@ -1254,6 +1384,24 @@ export default function Clients() {
                       <td className="px-5 py-3">
                         <div className="flex justify-end gap-1">
                           <button
+                            data-testid={`clients-row-${c.id}-portal-access-btn`}
+                            type="button"
+                            className="rounded-xl p-2 text-indigo-600 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            title="Criar ou redefinir acesso ao Portal B2B"
+                            aria-label={`Criar ou redefinir acesso ao Portal B2B para ${c.name}`}
+                            disabled={c.status !== 'ativo' || !c.email}
+                            onClick={() => {
+                              setPortalAccessTarget(c)
+                              setPortalPassword('')
+                              setPortalPasswordConfirm('')
+                              setPortalAccessError(null)
+                              setPortalAccessSuccess(null)
+                              setPortalAccessCredentialPassword('')
+                            }}
+                          >
+                            <KeyRound className="h-4 w-4" />
+                          </button>
+                          <button
                             data-testid={`clients-row-${c.id}-edit-btn`}
                             type="button"
                             className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
@@ -1320,6 +1468,7 @@ export default function Clients() {
                   type="button"
                   className="rounded-xl p-2 text-slate-600 hover:bg-slate-100"
                   onClick={closeModal}
+                  disabled={clientCreateBusy}
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1620,6 +1769,69 @@ export default function Clients() {
                           />
                         </div>
                       </div>
+
+                      {!isEditing && (
+                        <section
+                          data-testid="clients-form-portal-access"
+                          className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4"
+                        >
+                          <label className="flex items-start gap-3">
+                            <input
+                              data-testid="clients-form-portal-access-checkbox"
+                              type="checkbox"
+                              className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                              checked={newClientPortalAccess}
+                              onChange={(event) => setNewClientPortalAccess(event.target.checked)}
+                            />
+                            <span>
+                              <span className="block text-sm font-semibold text-slate-900">
+                                Criar login do Portal B2B junto com o cliente
+                              </span>
+                              <span className="mt-1 block text-xs text-slate-600">
+                                O cliente entrará com este e-mail e a senha permanente que você definir.
+                              </span>
+                            </span>
+                          </label>
+
+                          {newClientPortalAccess && (
+                            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                              <div>
+                                <label className="label" htmlFor="clients-form-portal-password">
+                                  Senha para o portal
+                                </label>
+                                <input
+                                  id="clients-form-portal-password"
+                                  data-testid="clients-form-portal-password-input"
+                                  className="input"
+                                  type="password"
+                                  autoComplete="new-password"
+                                  value={newClientPortalPassword}
+                                  onChange={(event) => setNewClientPortalPassword(event.target.value)}
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <label className="label" htmlFor="clients-form-portal-password-confirm">
+                                  Confirme a senha
+                                </label>
+                                <input
+                                  id="clients-form-portal-password-confirm"
+                                  data-testid="clients-form-portal-password-confirm-input"
+                                  className="input"
+                                  type="password"
+                                  autoComplete="new-password"
+                                  value={newClientPortalPasswordConfirm}
+                                  onChange={(event) => setNewClientPortalPasswordConfirm(event.target.value)}
+                                  required
+                                />
+                              </div>
+                              <p className="text-xs text-slate-500 sm:col-span-2">
+                                Mínimo de 12 caracteres, com letra maiúscula, minúscula, número e símbolo.
+                              </p>
+                            </div>
+                          )}
+                        </section>
+                      )}
 
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
@@ -1945,6 +2157,7 @@ export default function Clients() {
                     type="button"
                     className="btn-ghost border border-slate-200"
                     onClick={closeModal}
+                    disabled={clientCreateBusy}
                   >
                     Cancelar
                   </button>
@@ -1954,12 +2167,119 @@ export default function Clients() {
                     type="submit"
                     form="clients-form"
                     className="btn-primary"
-                    disabled={!canSave}
+                    disabled={!canSave || clientCreateBusy}
                   >
                     {!isEditing && <Plus className="h-4 w-4" />}
-                    {isEditing ? 'Salvar alterações' : 'Criar cliente'}
+                    {clientCreateBusy ? 'Salvando...' : isEditing ? 'Salvar alterações' : 'Criar cliente'}
                   </button>
                 </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {portalAccessTarget && (
+        <div
+          data-testid="client-portal-access-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="client-portal-access-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-soft">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 id="client-portal-access-title" className="text-lg font-bold text-slate-900">
+                  Acesso ao Portal B2B
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Defina uma senha permanente para {portalAccessTarget.name}. O login será o e-mail {portalAccessTarget.email}.
+                </p>
+              </div>
+            </div>
+
+            {portalAccessSuccess ? (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                <p className="font-semibold">{portalAccessSuccess}</p>
+                <p className="mt-2">Compartilhe estes dados com o cliente:</p>
+                <dl className="mt-3 space-y-2">
+                  <div>
+                    <dt className="text-xs font-medium text-emerald-700">Endereço de acesso</dt>
+                    <dd className="break-all font-semibold">{window.location.origin}/portal-b2b/login</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-emerald-700">Login (e-mail)</dt>
+                    <dd className="font-semibold">{portalAccessTarget.email}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-emerald-700">Senha permanente</dt>
+                    <dd className="font-mono font-semibold">{portalAccessCredentialPassword}</dd>
+                  </div>
+                </dl>
+                <p className="mt-3 text-xs">
+                  Anote ou repasse a senha agora. Ela não será exibida novamente após fechar esta janela.
+                </p>
+              </div>
+            ) : (
+              <form id="client-portal-access-form" className="mt-5 space-y-4" onSubmit={onSavePortalAccess}>
+                <div>
+                  <label className="label" htmlFor="client-portal-password">Senha permanente</label>
+                  <input
+                    id="client-portal-password"
+                    data-testid="client-portal-password-input"
+                    className="input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={portalPassword}
+                    onChange={(event) => setPortalPassword(event.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="client-portal-password-confirm">Confirme a senha</label>
+                  <input
+                    id="client-portal-password-confirm"
+                    data-testid="client-portal-password-confirm-input"
+                    className="input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={portalPasswordConfirm}
+                    onChange={(event) => setPortalPasswordConfirm(event.target.value)}
+                    required
+                  />
+                </div>
+                <p className="text-xs text-slate-500">
+                  Mínimo de 12 caracteres, com letra maiúscula, minúscula, número e símbolo.
+                </p>
+                {portalAccessError && (
+                  <p role="alert" data-testid="client-portal-access-error" className="text-sm text-rose-700">
+                    {portalAccessError}
+                  </p>
+                )}
+              </form>
+            )}
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn-ghost border border-slate-200"
+                onClick={closePortalAccessModal}
+              >
+                Fechar
+              </button>
+              {!portalAccessSuccess && (
+                <button
+                  type="submit"
+                  form="client-portal-access-form"
+                  className="btn-primary"
+                  disabled={portalAccessBusy || !portalPassword || !portalPasswordConfirm}
+                >
+                  {portalAccessBusy ? 'Salvando...' : 'Criar acesso'}
+                </button>
               )}
             </div>
           </div>

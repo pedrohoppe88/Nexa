@@ -56,10 +56,14 @@ def ensure_schema() -> bool:
                     continue
                 cursor.execute(sql_path.read_text(encoding="utf-8"))
 
-        # Sempre aplicar o módulo de rastreabilidade
+        # Sempre aplicar o módulo de rastreabilidade e B2B Supply Chain
         # (idempotente via IF NOT EXISTS, então não há risco de duplicar)
         if sql_traceability.exists():
             cursor.execute(sql_traceability.read_text(encoding="utf-8"))
+
+        sql_b2b = sql_dir / "90_b2b_supply_chain.sql"
+        if sql_b2b.exists():
+            cursor.execute(sql_b2b.read_text(encoding="utf-8"))
 
         # Retorna True apenas para indicar que tentou garantir schema
         return True

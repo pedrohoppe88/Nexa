@@ -7,6 +7,8 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Products from './pages/Products'
+import Expedicao from './pages/Expedicao'
+import PortalB2B from './pages/PortalB2B'
 import Sales from './pages/Sales'
 import Finance from './pages/Finance'
 import Plans from './pages/Plans'
@@ -19,6 +21,10 @@ import ErrorBoundary from './components/ErrorBoundary'
 import ErrorScreen from './components/ErrorScreen'
 import Logo from './components/Logo'
 import { useAuth } from './context/AuthContext'
+
+function homePath(accountType?: 'company' | 'buyer') {
+  return accountType === 'buyer' ? '/portal-b2b' : '/dashboard'
+}
 
 function apiBaseUrl() {
   const raw = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined
@@ -116,9 +122,10 @@ export default function App() {
   return (
     <ErrorBoundary>
       <Routes>
-        <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Landing />} />
-        <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
-        <Route path="/register" element={user ? <Navigate to="/dashboard" replace /> : <Register />} />
+        <Route path="/" element={user ? <Navigate to={homePath(user.accountType)} replace /> : <Landing />} />
+        <Route path="/login" element={user ? <Navigate to={homePath(user.accountType)} replace /> : <Login />} />
+        <Route path="/portal-b2b/login" element={user ? <Navigate to={homePath(user.accountType)} replace /> : <Login clientPortal />} />
+        <Route path="/register" element={user ? <Navigate to={homePath(user.accountType)} replace /> : <Register />} />
         <Route path="/status/:code" element={<Status />} />
         <Route
           path="/dashboard"
@@ -141,6 +148,22 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Products />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/expedicao"
+          element={
+            <ProtectedRoute>
+              <Expedicao />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal-b2b"
+          element={
+            <ProtectedRoute accountType="buyer">
+              <PortalB2B />
             </ProtectedRoute>
           }
         />

@@ -10,6 +10,7 @@ from nexa_backend.views import (
     client_purchases_view,
     client_detail_view,
     clients_view,
+    client_portal_access_view,
     dashboard_summary_view,
     favicon_view,
     health,
@@ -46,6 +47,16 @@ from nexa_backend.views import (
     whatsapp_send_view,
     whatsapp_status_view,
     ai_proxy_view,
+)
+from nexa_backend.views_b2b import (
+    b2b_batches_view,
+    b2b_showcase_view,
+    b2b_orders_view,
+    b2b_order_detail_view,
+    b2b_order_approve_view,
+    b2b_order_payment_view,
+    b2b_order_dispatch_view,
+    b2b_trace_view,
 )
 
 
@@ -112,6 +123,7 @@ urlpatterns = [
     path("api/privacy/consents", privacy_consents_view),
     path("api/privacy/delete", privacy_delete_view),
     path("api/clients", clients_view),
+    path("api/clients/<int:client_id>/portal-access", client_portal_access_view),
     path("api/clients/<int:client_id>", client_detail_view),
     path("api/clients/<int:client_id>/purchases", client_purchases_view),
     path("api/clients/<int:client_id>/purchases/<int:purchase_id>", client_purchase_detail_view),
@@ -145,6 +157,15 @@ urlpatterns = [
     # AI Service proxy
     path("api/ai/<path:path>", ai_proxy_view),
     path("api/ai", ai_proxy_view),
+    # B2B Supply Chain & Expedição
+    path("api/b2b/lotes", b2b_batches_view),
+    path("api/b2b/vitrine", b2b_showcase_view),
+    path("api/b2b/ordens", b2b_orders_view),
+    path("api/b2b/ordens/<int:order_id>", b2b_order_detail_view),
+    path("api/b2b/ordens/<int:order_id>/aprovar", b2b_order_approve_view),
+    path("api/b2b/ordens/<int:order_id>/pagar", b2b_order_payment_view),
+    path("api/b2b/ordens/<int:order_id>/despachar", b2b_order_dispatch_view),
+    path("api/b2b/rastreabilidade/<str:batch_identifier>", b2b_trace_view),
     # Swagger/OpenAPI
     _path("api/docs/", swagger_ui),
     _path("api/schema/openapi.json", openapi_json),

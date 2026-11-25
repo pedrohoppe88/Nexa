@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
+from uuid import uuid4
 
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 
 
 PRODUCT_COLUMNS = """
@@ -164,55 +165,198 @@ def create_product(
     images: list[str] | None = None,
     is_kit: bool = False,
 ) -> dict:
-    with connection.cursor() as cursor:
-        try:
-            import json
-            cursor.execute(
-                f"""
-                insert into public.products (
-                  account_id, name, sku, barcode, description, category,
-                  unit, price_cents, cost_cents, stock_quantity, stock_min,
-                  status, promotional_price_cents, weight_grams, variations,
-                  lot_number, expiration_date, origin, technical_spec, images,
-                  is_kit, created_at, updated_at
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            try:
+                import json
+                cursor.execute(
+                    f"""
+                    insert into public.products (
+                      account_id, name, sku, barcode, description, category,
+                      unit, price_cents, cost_cents, stock_quantity, stock_min,
+                      status, promotional_price_cents, weight_grams, variations,
+                      lot_number, expiration_date, origin, technical_spec, images,
+                      is_kit, created_at, updated_at
+                    )
+                    values (
+                      %s, %s, %s, %s, %s, %s,
+                      %s, %s, %s, %s, %s,
+                      %s, %s, %s, %s,
+                      %s, %s, %s, %s, %s,
+                      %s, now(), now()
+                    )
+                    returning {PRODUCT_COLUMNS}
+                    """,
+                    [
+                        int(account_id),
+                        str(name),
+                        sku,
+                        barcode,
+                        description,
+                        category,
+                        str(unit),
+                        int(price_cents),
+                        int(cost_cents),
+                        str(_to_decimal(stock_quantity)),
+                        str(_to_decimal(stock_min)),
+                        str(status),
+                        int(promotional_price_cents),
+                        int(weight_grams),
+                        json.dumps(variations or {}),
+                        lot_number,
+                        expiration_date,
+                        origin,
+                        technical_spec,
+                        images or [],
+                        bool(is_kit),
+                    ],
                 )
-                values (
-                  %s, %s, %s, %s, %s, %s,
-                  %s, %s, %s, %s, %s,
-                  %s, %s, %s, %s,
-                  %s, %s, %s, %s, %s,
-                  %s, now(), now()
+            except IntegrityError as exc:
+                raise _map_integrity_error(exc) from exc
+
+            row = cursor.fetchone()
+            product = _row_to_product(row)
+            initial_quantity = _to_decimal(stock_quantity)
+            if initial_quantity > 0:
+                cursor.execute(
+                    """
+                    INSERT INTO public.product_batches (
+                        account_id, product_id, batch_number, expiration_date,
+                        quantity, reserved_quantity, supplier_origin
+                    )
+                    VALUES (%s, %s, %s, %s, %s, 0, %s)
+                    RETURNING id
+                    """,
+                    [
+                        int(account_id),
+                        product["id"],
+                        lot_number or f"ESTOQUE-INICIAL-{product['id']}",
+                        expiration_date or None,
+                        str(initial_quantity),
+                        origin or None,
+                    ],
                 )
-                returning {PRODUCT_COLUMNS}
-                """,
-                [
-                    int(account_id),
-                    str(name),
-                    sku,
-                    barcode,
-                    description,
-                    category,
-                    str(unit),
-                    int(price_cents),
-                    int(cost_cents),
-                    str(_to_decimal(stock_quantity)),
-                    str(_to_decimal(stock_min)),
-                    str(status),
-                    int(promotional_price_cents),
-                    int(weight_grams),
-                    json.dumps(variations or {}),
-                    lot_number,
-                    expiration_date,
-                    origin,
-                    technical_spec,
-                    images or [],
-                    bool(is_kit),
-                ],
+                batch_id = cursor.fetchone()[0]
+                cursor.execute(
+                    """
+                    INSERT INTO public.inventory_movements (
+                        account_id, product_id, batch_id, type, quantity, reason
+                    )
+                    VALUES (%s, %s, %s, 'entrada', %s, %s)
+                    """,
+                    [
+                        int(account_id),
+                        product["id"],
+                        batch_id,
+                        str(initial_quantity),
+                        "Estoque inicial informado no cadastro do produto",
+                    ],
+                )
+            return product
+
+
+def _reconcile_product_batches(
+    cursor,
+    *,
+    account_id: int,
+    product_id: int,
+    stock_quantity: Decimal,
+    expiration_date: str | None,
+    origin: str | None,
+) -> None:
+    target_quantity = _to_decimal(stock_quantity)
+    if target_quantity < 0:
+        raise ValueError("O estoque atual não pode ser negativo.")
+
+    cursor.execute(
+        """
+        SELECT id, quantity, reserved_quantity
+        FROM public.product_batches
+        WHERE account_id = %s AND product_id = %s
+        ORDER BY expiration_date ASC NULLS LAST, created_at ASC, id ASC
+        FOR UPDATE
+        """,
+        [int(account_id), int(product_id)],
+    )
+    batches = cursor.fetchall()
+    current_quantity = sum((_to_decimal(batch[1]) for batch in batches), Decimal("0"))
+    difference = target_quantity - current_quantity
+
+    if difference > 0:
+        cursor.execute(
+            """
+            INSERT INTO public.product_batches (
+                account_id, product_id, batch_number, expiration_date,
+                quantity, reserved_quantity, supplier_origin
             )
-        except IntegrityError as exc:
-            raise _map_integrity_error(exc) from exc
-        row = cursor.fetchone()
-        return _row_to_product(row)
+            VALUES (%s, %s, %s, %s, %s, 0, %s)
+            RETURNING id
+            """,
+            [
+                int(account_id),
+                int(product_id),
+                f"AJUSTE-{product_id}-{uuid4().hex[:12].upper()}",
+                expiration_date or None,
+                str(difference),
+                origin or None,
+            ],
+        )
+        batch_id = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO public.inventory_movements (
+                account_id, product_id, batch_id, type, quantity, reason
+            )
+            VALUES (%s, %s, %s, 'ajuste_manual', %s, %s)
+            """,
+            [
+                int(account_id),
+                int(product_id),
+                batch_id,
+                str(difference),
+                "Ajuste de estoque pelo cadastro do produto",
+            ],
+        )
+        return
+
+    remaining = -difference
+    for batch_id, quantity, reserved_quantity in batches:
+        available_quantity = _to_decimal(quantity) - _to_decimal(reserved_quantity)
+        reduction = min(remaining, max(available_quantity, Decimal("0")))
+        if reduction <= 0:
+            continue
+
+        cursor.execute(
+            """
+            UPDATE public.product_batches
+            SET quantity = quantity - %s, updated_at = now()
+            WHERE id = %s AND account_id = %s
+            """,
+            [str(reduction), int(batch_id), int(account_id)],
+        )
+        cursor.execute(
+            """
+            INSERT INTO public.inventory_movements (
+                account_id, product_id, batch_id, type, quantity, reason
+            )
+            VALUES (%s, %s, %s, 'ajuste_manual', %s, %s)
+            """,
+            [
+                int(account_id),
+                int(product_id),
+                int(batch_id),
+                str(-reduction),
+                "Ajuste de estoque pelo cadastro do produto",
+            ],
+        )
+        remaining -= reduction
+        if remaining <= 0:
+            return
+
+    if remaining > 0:
+        raise ValueError(
+            "O estoque informado não pode ser menor que a quantidade reservada em pedidos B2B."
+        )
 
 
 def update_product(
@@ -240,67 +384,88 @@ def update_product(
     images: list[str] | None = None,
     is_kit: bool = False,
 ) -> dict | None:
-    with connection.cursor() as cursor:
-        try:
-            import json
+    with transaction.atomic():
+        with connection.cursor() as cursor:
             cursor.execute(
-                f"""
-                update public.products
-                set
-                  name = %s,
-                  sku = %s,
-                  barcode = %s,
-                  description = %s,
-                  category = %s,
-                  unit = %s,
-                  price_cents = %s,
-                  cost_cents = %s,
-                  stock_quantity = %s,
-                  stock_min = %s,
-                  status = %s,
-                  promotional_price_cents = %s,
-                  weight_grams = %s,
-                  variations = %s,
-                  lot_number = %s,
-                  expiration_date = %s,
-                  origin = %s,
-                  technical_spec = %s,
-                  images = %s,
-                  is_kit = %s,
-                  updated_at = now()
-                where account_id = %s
-                  and id = %s
-                returning {PRODUCT_COLUMNS}
+                """
+                SELECT id
+                FROM public.products
+                WHERE account_id = %s AND id = %s
+                FOR UPDATE
                 """,
-                [
-                    str(name),
-                    sku,
-                    barcode,
-                    description,
-                    category,
-                    str(unit),
-                    int(price_cents),
-                    int(cost_cents),
-                    str(_to_decimal(stock_quantity)),
-                    str(_to_decimal(stock_min)),
-                    str(status),
-                    int(promotional_price_cents),
-                    int(weight_grams),
-                    json.dumps(variations or {}),
-                    lot_number,
-                    expiration_date,
-                    origin,
-                    technical_spec,
-                    images or [],
-                    bool(is_kit),
-                    int(account_id),
-                    int(product_id),
-                ],
+                [int(account_id), int(product_id)],
             )
-        except IntegrityError as exc:
-            raise _map_integrity_error(exc) from exc
-        row = cursor.fetchone()
-        return _row_to_product(row) if row else None
+            if not cursor.fetchone():
+                return None
+
+            _reconcile_product_batches(
+                cursor,
+                account_id=account_id,
+                product_id=product_id,
+                stock_quantity=stock_quantity,
+                expiration_date=expiration_date,
+                origin=origin,
+            )
+            try:
+                import json
+                cursor.execute(
+                    f"""
+                    update public.products
+                    set
+                      name = %s,
+                      sku = %s,
+                      barcode = %s,
+                      description = %s,
+                      category = %s,
+                      unit = %s,
+                      price_cents = %s,
+                      cost_cents = %s,
+                      stock_quantity = %s,
+                      stock_min = %s,
+                      status = %s,
+                      promotional_price_cents = %s,
+                      weight_grams = %s,
+                      variations = %s,
+                      lot_number = %s,
+                      expiration_date = %s,
+                      origin = %s,
+                      technical_spec = %s,
+                      images = %s,
+                      is_kit = %s,
+                      updated_at = now()
+                    where account_id = %s
+                      and id = %s
+                    returning {PRODUCT_COLUMNS}
+                    """,
+                    [
+                        str(name),
+                        sku,
+                        barcode,
+                        description,
+                        category,
+                        str(unit),
+                        int(price_cents),
+                        int(cost_cents),
+                        str(_to_decimal(stock_quantity)),
+                        str(_to_decimal(stock_min)),
+                        str(status),
+                        int(promotional_price_cents),
+                        int(weight_grams),
+                        json.dumps(variations or {}),
+                        lot_number,
+                        expiration_date,
+                        origin,
+                        technical_spec,
+                        images or [],
+                        bool(is_kit),
+                        int(account_id),
+                        int(product_id),
+                    ],
+                )
+            except IntegrityError as exc:
+                raise _map_integrity_error(exc) from exc
+            row = cursor.fetchone()
+            return _row_to_product(row) if row else None
 
 
 def delete_product(*, account_id: int, product_id: int) -> bool:

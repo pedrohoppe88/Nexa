@@ -19,9 +19,11 @@ from nexa_backend.db_accounts import (
     authenticate_account,
     clear_login_failures,
     create_account,
+    create_or_reset_client_portal_account,
     delete_account,
     get_account_consents,
     get_account_by_id,
+    get_client_portal_context,
     get_login_retry_after_seconds,
     issue_refresh_token,
     record_login_failure,
@@ -1202,6 +1204,49 @@ def admin_user_detail_view(request: HttpRequest, target_id: int) -> JsonResponse
 
     return JsonResponse({"error": "method_not_allowed"}, status=405)
 
+
+
+@csrf_exempt
+def client_portal_access_view(request: HttpRequest, client_id: int) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    if get_client_portal_context(account_id) is not None:
+        return JsonResponse({"error": "forbidden"}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    password = str(_json_body(request).get("password") or "")
+    if not _is_valid_password(password):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+    if not _is_strong_password(password):
+        return JsonResponse({"error": "weak_password"}, status=400)
+
+    try:
+        access = create_or_reset_client_portal_account(
+            supplier_account_id=account_id,
+            client_id=int(client_id),
+            password=password,
+        )
+    except ValueError as exc:
+        code = str(exc)
+        if code == "client_not_found":
+            return JsonResponse({"error": code}, status=404)
+        if code in {"client_inactive", "email_exists"}:
+            return JsonResponse({"error": code}, status=409)
+        logger.exception("client_portal_access_failed account_id=%s client_id=%s", account_id, client_id)
+        return JsonResponse({"error": "portal_access_failed"}, status=500)
+
+    status = 201 if access["action"] == "created" else 200
+    response = JsonResponse(
+        {
+            "access": access,
+            "loginPath": "/portal-b2b/login",
+        },
+        status=status,
+    )
+    _no_store(response)
+    return response
 
 
 @csrf_exempt
