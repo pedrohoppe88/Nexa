@@ -2,6 +2,63 @@
 
 A **Nexa Solution** é uma plataforma web (SPA + APIs) para gerir o ciclo comercial de uma empresa — desde **clientes (CRM)** e **histórico de compras** até **produtos**, **estoque (lotes/FEFO/alertas)**, **vendas/dashboard** e um **portal B2B para clientes compradores**. A aplicação é multi-tenant (isolamento por `account_id`) e integra também **WhatsApp** via microserviço (Baileys).
 
+## Executar a demonstração (guia rápido para recrutadores)
+
+O projeto oferece gestão de clientes, produtos, lotes de estoque, vendas e um portal B2B para compradores. A interface usa **React, TypeScript, Vite e Tailwind CSS**; a API usa **Python, Django e PostgreSQL**; os serviços são executados com **Docker Compose**.
+
+### Pré-requisitos
+
+- Git
+- Docker Desktop instalado e em execução (com Docker Compose)
+
+### Iniciar no Windows
+
+1. Abra o PowerShell na pasta do projeto.
+2. Crie o `.env` local a partir do modelo, sem sobrescrever um arquivo já existente:
+
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   ```
+
+3. Configure as variáveis necessárias no `.env`. Consulte [DOCS/06-environment.md](./DOCS/06-environment.md). Não compartilhe nem versione esse arquivo.
+4. Construa e inicie a aplicação:
+
+   ```powershell
+   docker compose up -d --build
+   ```
+
+5. Abra no navegador:
+   - **Aplicação:** [http://localhost:5173](http://localhost:5173)
+   - **Criar a primeira conta:** [http://localhost:5173/register](http://localhost:5173/register)
+   - **Documentação da API:** [http://localhost:8000/api/docs](http://localhost:8000/api/docs)
+
+Não há credenciais de demonstração padrão. Crie uma conta fornecedora e, após entrar, cadastre um cliente com acesso ao portal e um produto com estoque. O comprador entra em `/portal-b2b/login`, cria um pedido e aguarda a aprovação da fornecedora em **Expedição**. Após a aprovação, o comprador pode clicar em **Pagar (simulado)**.
+
+> O pagamento B2B é demonstrativo: não cobra dinheiro nem se conecta a banco, cartão ou PIX.
+
+Para verificar os serviços e acompanhar os logs:
+
+```powershell
+docker compose ps
+docker compose logs -f backend front-end
+```
+
+Para parar os serviços sem apagar o banco local:
+
+```powershell
+docker compose down
+```
+
+### Validar o projeto
+
+```powershell
+docker compose exec -T backend python manage.py check
+docker compose exec -T backend python manage.py test nexa_backend.tests
+docker compose exec -T front-end npm run build
+```
+
+---
+
 > **Documentação técnica** (APIs + front-end). **Fonte da verdade**: o código em `backend/` (Django e SQL), `front-end/` (SPA), `services/` (serviços auxiliares) e `docker-compose.yml`. A seção B2B abaixo documenta o comportamento implementado; [DOCS/17](./DOCS/17-arquitetura-reestruturacao-b2b.md) contém o contexto arquitetural e não substitui esses detalhes operacionais.
 
 ---
