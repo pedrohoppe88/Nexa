@@ -66,18 +66,29 @@ docker compose exec -T front-end npm run build
 
 ---
 
-## Documentação de visão rápida
+## Índice completo da documentação
 
-Para entender o projeto rapidamente, use estes arquivos (na pasta `DOCS/`):
+Guias disponíveis na pasta `DOCS/`:
 
 - **Visão geral & Arquitetura**: [DOCS/01-overview.md](./DOCS/01-overview.md)
 - **Autenticação**: [DOCS/02-authentication.md](./DOCS/02-authentication.md)
 - **Referência da API**: [DOCS/03-api-reference.md](./DOCS/03-api-reference.md)
 - **Modelos de dados**: [DOCS/04-data-models.md](./DOCS/04-data-models.md)
+- **Códigos de erro**: [DOCS/05-errors.md](./DOCS/05-errors.md)
+- **Variáveis de ambiente**: [DOCS/06-environment.md](./DOCS/06-environment.md)
+- **Deploy & Infraestrutura**: [DOCS/07-deployment.md](./DOCS/07-deployment.md)
+- **Setup de desenvolvimento**: [DOCS/08-development.md](./DOCS/08-development.md)
 - **Segurança**: [DOCS/09-security.md](./DOCS/09-security.md)
 - **Privacidade & LGPD**: [DOCS/10-privacy-lgpd.md](./DOCS/10-privacy-lgpd.md)
-- **Deploy & Infraestrutura**: [DOCS/07-deployment.md](./DOCS/07-deployment.md)
 - **Módulo de Clientes (CRM + compras)**: [DOCS/11-clients.md](./DOCS/11-clients.md)
+- **Vendas & Dashboard**: [DOCS/12-sales-dashboard.md](./DOCS/12-sales-dashboard.md)
+- **WhatsApp (Baileys)**: [DOCS/13-whatsapp.md](./DOCS/13-whatsapp.md)
+- **Produtos**: [DOCS/14-products.md](./DOCS/14-products.md)
+- **Inventário**: [DOCS/15-inventory.md](./DOCS/15-inventory.md)
+- **Gerenciamento Administrativo**: [DOCS/16-admin-management.md](./DOCS/16-admin-management.md)
+- **Arquitetura & Reestruturação B2B**: [DOCS/17-arquitetura-reestruturacao-b2b.md](./DOCS/17-arquitetura-reestruturacao-b2b.md)
+- **Qualidade & Casos de Teste (QA)**: [DOCS/qa/README.md](./DOCS/qa/README.md)
+- **IA / Agente**: [DOCS/ai/README.md](./DOCS/ai/README.md)
 - **Fluxo B2B implementado**: seção [Fluxo B2B](#fluxo-b2b-implementado)
 
 ---
