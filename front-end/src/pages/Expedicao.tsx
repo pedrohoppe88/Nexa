@@ -41,6 +41,7 @@ const navItems = [
   { label: 'Visão geral', icon: Home, to: '/dashboard', key: 'dashboard' },
   { label: 'Clientes', icon: Users, to: '/clientes', key: 'clientes' },
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
+  { label: 'Alertas', icon: AlertTriangle, to: '/alertas', key: 'alertas' },
   { label: 'Expedição & Lotes', icon: Truck, to: '/expedicao', key: 'expedicao' },
   { label: 'Portal B2B', icon: ShoppingBag, to: '/portal-b2b', key: 'portal-b2b' },
   { label: 'Vendas', icon: TrendingUp, to: '/vendas', key: 'vendas' },

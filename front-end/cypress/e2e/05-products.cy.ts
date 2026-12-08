@@ -32,6 +32,24 @@ describe('Produtos e estoque', () => {
     cy.get('[data-testid="products-row-31"]').should('be.visible')
   })
 
+  it('TC-UI-PRD-009 mostra os níveis crítico, baixo e atenção', () => {
+    cy.intercept('GET', '**/api/products', {
+      statusCode: 200,
+      body: {
+        products: [
+          { ...qaProduct, id: 41, name: 'Estoque crítico', stockQuantity: 0, stockMin: 5 },
+          { ...qaProduct, id: 42, name: 'Estoque baixo', stockQuantity: 4, stockMin: 5 },
+          { ...qaProduct, id: 43, name: 'Estoque em atenção', stockQuantity: 8, stockMin: 5 },
+        ],
+      },
+    })
+    cy.visitAs('/produtos')
+    cy.get('[data-testid="products-row-41-stock-alert"]').should('have.text', 'Crítico')
+    cy.get('[data-testid="products-row-42-stock-alert"]').should('have.text', 'Baixo')
+    cy.get('[data-testid="products-row-43-stock-alert"]').should('have.text', 'Atenção')
+    cy.get('[data-testid="products-row-43"]').should('have.attr', 'data-stock-level', 'medium')
+  })
+
   it('TC-UI-PRD-002 envia cadastro válido de produto', () => {
     cy.intercept('POST', '**/api/products', (request) => {
       expect(request.body).to.include({ name: 'Produto QA novo', priceCents: 1000, costCents: 500 })

@@ -31,6 +31,7 @@ const navItems: Array<{ label: string; to?: string; icon: any; key: string; admi
   { label: 'Visão geral', icon: Home, to: '/dashboard', key: 'dashboard' },
   { label: 'Clientes', icon: Users, to: '/clientes', key: 'clientes' },
   { label: 'Produtos', icon: Package, to: '/produtos', key: 'produtos' },
+  { label: 'Alertas', icon: Bell, to: '/alertas', key: 'alertas' },
   { label: 'Vendas', icon: ShoppingBag, to: '/vendas', key: 'vendas' },
   { label: 'WhatsApp', icon: MessageCircle, to: '/whatsapp', key: 'whatsapp' },
   { label: 'Financeiro', icon: Wallet, to: '/financeiro', key: 'financeiro' },
@@ -307,12 +308,18 @@ export default function Products() {
   const totals = useMemo(() => {
     const active = products.filter((p) => p.status === 'ativo').length
     const inactive = products.length - active
-    const lowStock = products.filter((p) => p.stockQuantity <= p.stockMin && p.status === 'ativo').length
+    const criticalStock = products.filter((p) => p.status === 'ativo' && p.stockQuantity <= 0).length
+    const lowStock = products.filter(
+      (p) => p.status === 'ativo' && p.stockQuantity > 0 && p.stockQuantity <= p.stockMin,
+    ).length
+    const mediumStock = products.filter(
+      (p) => p.status === 'ativo' && p.stockMin > 0 && p.stockQuantity > p.stockMin && p.stockQuantity <= p.stockMin * 2,
+    ).length
     const stockValueCents = products.reduce(
       (sum, p) => sum + Math.round(p.costCents * p.stockQuantity),
       0,
     )
-    return { active, inactive, lowStock, stockValueCents }
+    return { active, inactive, criticalStock, lowStock, mediumStock, stockValueCents }
   }, [products])
 
   const initials = initialsFromName(user?.name || 'U')
@@ -584,10 +591,13 @@ export default function Products() {
           <div className="flex items-center gap-2">
             <button
               data-testid="app-notifications-btn"
+              type="button"
+              onClick={() => navigate('/alertas')}
+              aria-label="Abrir alertas de inventário"
+              title="Alertas de inventário"
               className="relative rounded-xl p-2 text-slate-600 hover:bg-slate-100"
             >
               <Bell className="h-5 w-5" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
             </button>
             <div
               data-testid="app-user-info"
@@ -637,6 +647,14 @@ export default function Products() {
                 <Plus className="h-4 w-4" />
                 Novo produto
               </button>
+              <NavLink
+                to="/alertas"
+                data-testid="products-alerts-link"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Bell className="h-4 w-4" />
+                Alertas de estoque
+              </NavLink>
             </div>
           </div>
 
@@ -652,7 +670,7 @@ export default function Products() {
 
           <section
             data-testid="products-totals-section"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
           >
             <div data-testid="products-total-active" className="card">
               <p className="text-sm text-slate-500">Ativos</p>
@@ -673,7 +691,21 @@ export default function Products() {
               <p data-testid="products-total-low-stock-value" className="mt-1 text-2xl font-bold text-amber-600">
                 {totals.lowStock}
               </p>
-              <p className="mt-1 text-sm text-slate-500">no mínimo ou abaixo</p>
+              <p className="mt-1 text-sm text-slate-500">acima de zero até o mínimo</p>
+            </div>
+            <div data-testid="products-total-critical-stock" className="card">
+              <p className="text-sm text-slate-500">Estoque crítico</p>
+              <p data-testid="products-total-critical-stock-value" className="mt-1 text-2xl font-bold text-rose-600">
+                {totals.criticalStock}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">sem saldo disponível</p>
+            </div>
+            <div data-testid="products-total-medium-stock" className="card">
+              <p className="text-sm text-slate-500">Atenção</p>
+              <p data-testid="products-total-medium-stock-value" className="mt-1 text-2xl font-bold text-yellow-600">
+                {totals.mediumStock}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">até 2× o estoque mínimo</p>
             </div>
             <div data-testid="products-total-stock-value" className="card">
               <p className="text-sm text-slate-500">Valor em estoque</p>
@@ -760,13 +792,21 @@ export default function Products() {
                     ))
                   ) : filtered.length ? (
                     filtered.map((p) => {
-                      const low = p.stockQuantity <= p.stockMin && p.status === 'ativo'
+                      const critical = p.stockQuantity <= 0 && p.status === 'ativo'
+                      const low = p.stockQuantity > 0 && p.stockQuantity <= p.stockMin && p.status === 'ativo'
+                      const medium =
+                        p.stockMin > 0 &&
+                        p.stockQuantity > p.stockMin &&
+                        p.stockQuantity <= p.stockMin * 2 &&
+                        p.status === 'ativo'
+                      const stockLevel = critical ? 'critical' : low ? 'low' : medium ? 'medium' : 'normal'
                       return (
                         <tr
                           key={p.id}
                           data-testid={`products-row-${p.id}`}
                           data-status={p.status}
-                          data-low-stock={low}
+                          data-low-stock={critical || low}
+                          data-stock-level={stockLevel}
                           className="hover:bg-slate-50"
                         >
                           <td className="px-5 py-4">
@@ -794,11 +834,27 @@ export default function Products() {
                           <td className="px-5 py-4 text-right">
                             <div
                               data-testid={`products-row-${p.id}-stock`}
-                              className={`font-semibold ${low ? 'text-amber-600' : 'text-slate-900'}`}
+                              className={`font-semibold ${
+                                critical ? 'text-rose-600' : low ? 'text-amber-600' : medium ? 'text-yellow-700' : 'text-slate-900'
+                              }`}
                             >
                               {quantityFmt.format(p.stockQuantity)} {p.unit}
                             </div>
                             <div className="text-xs text-slate-500">mín {quantityFmt.format(p.stockMin)}</div>
+                            {stockLevel !== 'normal' && (
+                              <span
+                                data-testid={`products-row-${p.id}-stock-alert`}
+                                className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                  critical
+                                    ? 'bg-rose-50 text-rose-700'
+                                    : low
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-yellow-50 text-yellow-700'
+                                }`}
+                              >
+                                {critical ? 'Crítico' : low ? 'Baixo' : 'Atenção'}
+                              </span>
+                            )}
                           </td>
                           <td className="px-5 py-4 text-right">
                             <div

@@ -1,11 +1,13 @@
 import json
 from contextlib import nullcontext
+from datetime import date
+from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.test import RequestFactory, SimpleTestCase
 
-from nexa_backend import db_accounts, views_b2b
-from nexa_backend.views import client_portal_access_view
+from nexa_backend import db_accounts, db_inventory, views_b2b
+from nexa_backend.views import client_portal_access_view, inventory_alerts_view
 
 
 BUYER_ACCOUNT_ID = 101
@@ -190,3 +192,74 @@ class BuyerPortalAccessTests(SimpleTestCase):
             client_id=BUYER_CLIENT_ID,
             password=password,
         )
+
+
+class InventoryAlertsTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+
+    @patch("nexa_backend.db_inventory.connection")
+    def test_inventory_alerts_calculate_stock_levels_and_batch_expiry(self, connection_module):
+        cursor = MagicMock()
+        connection_module.cursor.return_value.__enter__.return_value = cursor
+        stock_columns = ["product_id", "product_name", "sku", "quantity", "stock_min", "unit"]
+        batch_columns = [
+            "batch_id", "product_id", "product_name", "sku", "batch_number",
+            "expiration_date", "quantity", "unit", "days_until_expiration",
+        ]
+
+        def set_columns(query, _params):
+            cursor.description = [
+                (column,) for column in (stock_columns if "FROM public.products p" in query else batch_columns)
+            ]
+
+        cursor.execute.side_effect = set_columns
+        cursor.fetchall.side_effect = [
+            [
+                (1, "Produto crítico", "SKU-1", Decimal("0"), Decimal("5"), "un"),
+                (2, "Produto baixo", "SKU-2", Decimal("5"), Decimal("5"), "un"),
+                (3, "Produto atenção", "SKU-3", Decimal("8"), Decimal("5"), "un"),
+                (4, "Mínimo não definido", "SKU-4", Decimal("0"), Decimal("0"), "un"),
+                (5, "Estoque negativo", "SKU-5", Decimal("-1"), Decimal("5"), "un"),
+            ],
+            [
+                (10, 3, "Produto atenção", "SKU-3", "LOTE-10", date(2026, 1, 1), Decimal("2"), "un", -1),
+                (11, 3, "Produto atenção", "SKU-3", "LOTE-11", date(2026, 1, 2), Decimal("3"), "un", 0),
+            ],
+        ]
+
+        alerts = db_inventory.get_inventory_alerts(SUPPLIER_ACCOUNT_ID, expiration_window_days=30)
+
+        stock_alerts = [alert for alert in alerts if alert["type"] == "stock"]
+        expiration_alerts = [alert for alert in alerts if alert["type"] == "expiration"]
+        self.assertEqual(
+            [alert["severity"] for alert in stock_alerts],
+            ["critical", "low", "medium", "critical", "critical"],
+        )
+        self.assertEqual(
+            [alert["suggestedRestockQuantity"] for alert in stock_alerts],
+            [10.0, 5.0, 2.0, 0.0, 11.0],
+        )
+        self.assertEqual([alert["severity"] for alert in expiration_alerts], ["expired", "expiring"])
+        self.assertEqual(expiration_alerts[1]["daysUntilExpiration"], 0)
+        self.assertEqual(cursor.execute.call_args_list[0].args[1], [SUPPLIER_ACCOUNT_ID])
+        self.assertEqual(cursor.execute.call_args_list[1].args[1], [SUPPLIER_ACCOUNT_ID, 30])
+
+    @patch("nexa_backend.views.get_inventory_alerts", return_value=[])
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_inventory_alerts_endpoint_scopes_request_to_authenticated_account(
+        self,
+        _account_id,
+        get_alerts,
+    ):
+        response = inventory_alerts_view(self.factory.get("/api/inventory/alerts"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content), {"alerts": [], "expiryWindowDays": 30})
+        get_alerts.assert_called_once_with(SUPPLIER_ACCOUNT_ID, expiration_window_days=30)
+
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=None)
+    def test_inventory_alerts_endpoint_rejects_unauthenticated_request(self, _account_id):
+        response = inventory_alerts_view(self.factory.get("/api/inventory/alerts"))
+
+        self.assertEqual(response.status_code, 401)

@@ -1,0 +1,17 @@
+version: 1
+findings:
+  - id: "javascript-dependencies::89423ad6b49a"
+    skill: "javascript-dependencies"
+    source: "javascript-dependencies"
+    severity: "info"
+    title: "JavaScript/TypeScript dependency updates"
+    location: "(unknown)"
+    line: null
+    first_seen: "2026-12-08T21:06:33.818Z"
+    last_seen: "2026-12-08T21:06:33.818Z"
+    state: "new"
+    state_changed_at: "2026-12-08T21:06:33.818Z"
+    state_reason: ""
+    rationale: "C:\\Users\\pedro\\Nexa\\.github\\modernize\\.memory\\runs\\20261208210515\\javascript\\js-assessment-report.md"
+    runs:
+      - "20261208210515"

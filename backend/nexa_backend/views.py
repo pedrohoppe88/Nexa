@@ -57,6 +57,7 @@ from nexa_backend.db_inventory import (
     get_batches_fefo,
     get_movements,
     get_stock_summary,
+    get_inventory_alerts,
     create_loss_reason,
     list_loss_reasons,
     delete_loss_reason,
@@ -2530,6 +2531,21 @@ def inventory_stock_view(request: HttpRequest) -> JsonResponse:
     include_inactive = str(request.GET.get("includeInactive") or "true").strip().lower() == "true"
     stock = get_stock_summary(int(account_id), include_inactive)
     response = JsonResponse({"stock": stock})
+    _no_store(response)
+    return response
+
+
+@csrf_exempt
+def inventory_alerts_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    alerts = get_inventory_alerts(int(account_id), expiration_window_days=30)
+    response = JsonResponse({"alerts": alerts, "expiryWindowDays": 30})
     _no_store(response)
     return response
 

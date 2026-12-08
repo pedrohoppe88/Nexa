@@ -150,6 +150,7 @@ function responseFor(path: string, method: string, accountType: AccountType) {
   if (path.match(/^\/api\/clients\/\d+$/) && method === 'GET') return { client: qaClient }
   if (path.match(/^\/api\/clients\/\d+\/purchases$/)) return { purchases: [] }
   if (path === '/api/products' && method === 'GET') return { products: [qaProduct] }
+  if (path === '/api/inventory/alerts' && method === 'GET') return { alerts: [], expiryWindowDays: 30 }
   if (path === '/api/finance/categories') return { categories: [] }
   if (path === '/api/finance/transactions') return { transactions: [] }
   if (path === '/api/finance/summary') {

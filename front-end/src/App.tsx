@@ -7,6 +7,7 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Products from './pages/Products'
+import InventoryAlerts from './pages/InventoryAlerts'
 import Expedicao from './pages/Expedicao'
 import PortalB2B from './pages/PortalB2B'
 import Sales from './pages/Sales'
@@ -164,6 +165,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Products />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/alertas"
+          element={
+            <ProtectedRoute>
+              <InventoryAlerts />
             </ProtectedRoute>
           }
         />

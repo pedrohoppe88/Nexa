@@ -34,18 +34,7 @@ def register_movement(account_id, product_id, type, quantity, batch_id=None, rea
             UPDATE public.products 
             SET stock_quantity = stock_quantity + %s, updated_at = now()
             WHERE id = %s AND account_id = %s
-            RETURNING stock_quantity, stock_min
         """, [quantity, product_id, account_id])
-        
-        row = cursor.fetchone()
-        if row:
-            new_qty, stock_min = row
-            # RN-020: Alerta de estoque mínimo
-            if new_qty <= stock_min:
-                cursor.execute("""
-                    INSERT INTO public.inventory_alerts (account_id, product_id, type, message)
-                    VALUES (%s, %s, 'estoque_minimo', %s)
-                """, [account_id, product_id, f"Estoque atingiu o mínimo ({stock_min}). Atual: {new_qty}"])
 
 def get_batches_fefo(account_id, product_id):
     """
@@ -150,6 +139,85 @@ def get_stock_summary(account_id, include_inactive=True):
         cursor.execute(query, params)
         columns = [col[0] for col in cursor.description]
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+def get_inventory_alerts(account_id, expiration_window_days=30):
+    """Calcula alertas ativos a partir do saldo atual e das validades dos lotes."""
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT p.id AS product_id, p.name AS product_name, p.sku,
+                   p.stock_quantity AS quantity, p.stock_min, p.unit
+            FROM public.products p
+            WHERE p.account_id = %s
+              AND p.status = 'ativo'
+              AND (
+                    p.stock_quantity <= 0
+                    OR (p.stock_min > 0 AND p.stock_quantity <= p.stock_min * 2)
+              )
+            ORDER BY p.stock_quantity ASC, p.name ASC
+        """, [account_id])
+        columns = [col[0] for col in cursor.description]
+        stock_rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+        cursor.execute("""
+            SELECT b.id AS batch_id, p.id AS product_id, p.name AS product_name,
+                   p.sku, b.batch_number, b.expiration_date, b.quantity, p.unit,
+                   b.expiration_date - CURRENT_DATE AS days_until_expiration
+            FROM public.product_batches b
+            JOIN public.products p
+              ON p.id = b.product_id AND p.account_id = b.account_id
+            WHERE b.account_id = %s
+              AND b.quantity > 0
+              AND b.expiration_date IS NOT NULL
+              AND b.expiration_date <= CURRENT_DATE + %s
+            ORDER BY b.expiration_date ASC, p.name ASC, b.batch_number ASC
+        """, [account_id, expiration_window_days])
+        columns = [col[0] for col in cursor.description]
+        batch_rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+    alerts = []
+    for row in stock_rows:
+        quantity = _to_decimal(row["quantity"])
+        stock_min = _to_decimal(row["stock_min"])
+        severity = (
+            "critical" if quantity <= 0
+            else "low" if quantity <= stock_min
+            else "medium"
+        )
+        suggested_restock = max((stock_min * 2) - quantity, Decimal("0"))
+        alerts.append({
+            "id": f"stock-{row['product_id']}",
+            "type": "stock",
+            "severity": severity,
+            "productId": row["product_id"],
+            "productName": row["product_name"],
+            "sku": row["sku"],
+            "quantity": float(quantity),
+            "stockMin": float(stock_min),
+            "unit": row["unit"],
+            "suggestedRestockQuantity": float(suggested_restock),
+        })
+
+    for row in batch_rows:
+        days_until_expiration = int(row["days_until_expiration"])
+        expiration_date = row["expiration_date"]
+        alerts.append({
+            "id": f"batch-{row['batch_id']}",
+            "type": "expiration",
+            "severity": "expired" if days_until_expiration < 0 else "expiring",
+            "productId": row["product_id"],
+            "productName": row["product_name"],
+            "sku": row["sku"],
+            "batchId": row["batch_id"],
+            "batchNumber": row["batch_number"],
+            "expirationDate": expiration_date.isoformat(),
+            "daysUntilExpiration": days_until_expiration,
+            "quantity": float(_to_decimal(row["quantity"])),
+            "unit": row["unit"],
+        })
+
+    return alerts
+
 
 def create_loss_reason(account_id, name, description=None):
     with connection.cursor() as cursor:
