@@ -42,6 +42,7 @@ O login possui proteção contra força bruta:
 - `AUTH_LOGIN_MAX_ATTEMPTS` (padrão 5)
 - `AUTH_LOGIN_LOCK_MINUTES` (padrão 15)
 - em lockout retorna `429 too_many_attempts` com `retryAfterSeconds`
+- redefinir a senha de acesso ao Portal B2B pela empresa também limpa o lockout anterior daquele e-mail
 
 ## Proteções extras
 

@@ -111,6 +111,8 @@ def create_or_reset_client_portal_account(
                     )
                     action = "created"
 
+                clear_login_failures(identifier=email)
+
         return {"id": account_id, "email": email, "action": action}
     except IntegrityError as exc:
         raise ValueError("email_exists") from exc

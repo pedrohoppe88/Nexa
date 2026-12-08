@@ -70,4 +70,12 @@
 - **Limpeza:** Apague o campo.
 - **Execução:** `[ ] Passou  [ ] Falhou  [ ] Bloqueado`
 
+### TC-UI-AUT-009 — Retomar acesso ao Portal B2B após redefinir senha
+- **Prioridade:** P1
+- **Pré-condições:** Conta compradora de teste ativa e bloqueada após tentativas inválidas; acesso ao login da empresa que gerencia essa conta.
+- **Passos:** Redefina a senha do Portal B2B pela área de clientes da empresa e entre em `/portal-b2b/login` com o e-mail cadastrado e a nova senha.
+- **Esperado:** O login não retorna `429 too_many_attempts` por causa do lockout anterior e direciona o comprador ao Portal B2B.
+- **Limpeza:** Sair da conta e restaurar a senha de teste, se necessário.
+- **Execução:** `[ ] Passou  [ ] Falhou  [ ] Bloqueado`
+
 **Fora do escopo funcional confirmado:** recuperação de senha e autenticação social não possuem fluxo concluído para aprovar nesta rodada.

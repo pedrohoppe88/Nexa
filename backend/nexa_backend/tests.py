@@ -1,15 +1,44 @@
 import json
-from unittest.mock import patch
+from contextlib import nullcontext
+from unittest.mock import MagicMock, patch
 
 from django.test import RequestFactory, SimpleTestCase
 
-from nexa_backend import views_b2b
+from nexa_backend import db_accounts, views_b2b
 from nexa_backend.views import client_portal_access_view
 
 
 BUYER_ACCOUNT_ID = 101
 SUPPLIER_ACCOUNT_ID = 202
 BUYER_CLIENT_ID = 303
+
+
+class ClientPortalAccountResetTests(SimpleTestCase):
+    @patch("nexa_backend.db_accounts.clear_login_failures")
+    @patch("nexa_backend.db_accounts.connection")
+    @patch("nexa_backend.db_accounts.transaction")
+    def test_password_reset_clears_previous_login_lockout(
+        self,
+        transaction_module,
+        connection_module,
+        clear_login_failures,
+    ):
+        transaction_module.atomic.return_value = nullcontext()
+        cursor = MagicMock()
+        connection_module.cursor.return_value.__enter__.return_value = cursor
+        cursor.fetchone.side_effect = [
+            ("Buyer", "buyer@example.com", "Company", "ativo"),
+            (BUYER_ACCOUNT_ID,),
+        ]
+
+        result = db_accounts.create_or_reset_client_portal_account(
+            supplier_account_id=SUPPLIER_ACCOUNT_ID,
+            client_id=BUYER_CLIENT_ID,
+            password="NewStrongPassword123!",
+        )
+
+        self.assertEqual(result["action"], "updated")
+        clear_login_failures.assert_called_once_with(identifier="buyer@example.com")
 
 
 def buyer_context():
