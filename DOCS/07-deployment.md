@@ -2,13 +2,15 @@
 
 ## Visão geral
 
-A plataforma é distribuída via `docker-compose.yml` com:
+A plataforma tem um ambiente de desenvolvimento via `docker-compose.yml` com:
 
 - Postgres
 - API Django (via gateway)
 - Front-end (Vite)
 - Microserviço WhatsApp (Node)
 - (Opcional) serviço de IA
+
+O Compose atual usa o servidor de desenvolvimento do Vite e o `runserver` do Django. **Não use essa configuração diretamente como ambiente de produção.**
 
 ## Subir ambiente local
 
@@ -37,7 +39,12 @@ docker compose logs -f whatsapp
 ## Observações de produção
 
 - Não use `runserver` em prod (use `gunicorn`)
-- Habilite TLS no proxy
+- Publique frontend e API na mesma origem por meio de um proxy reverso (por exemplo, `https://app.seudominio.com` e `https://app.seudominio.com/api/`). No desenvolvimento com Docker, o Vite encaminha `/api` ao serviço `backend`.
+- Deixe `VITE_API_BASE_URL` vazio/ausente quando a API estiver atrás da mesma origem; nunca configure o endereço da API como `localhost` para os navegadores dos clientes.
+- Configure `CORS_ALLOWED_ORIGINS` com as origens exatas da aplicação. Para acesso pela rede local, inclua a origem usada pelos computadores (por exemplo, `http://192.168.1.10:5173`); em produção, use o domínio HTTPS.
+- Configure o cookie de renovação com `AUTH_COOKIE_SECURE=true` e HTTPS. `SameSite=Lax` é adequado quando frontend e API compartilham a mesma origem/site.
+- Use segredo Django e credenciais de banco fortes, não exponha Postgres nem a porta da API diretamente à internet e mantenha banco e backend compartilhados por todos os computadores.
+- Habilite TLS no proxy e encaminhe corretamente `Host`, `X-Forwarded-Proto` e `X-Forwarded-For`.
 - Configure healthcheck para `GET /api/health`
 - Nunca exponha a porta interna do microserviço WhatsApp publicamente
 

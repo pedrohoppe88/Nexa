@@ -13,6 +13,9 @@ export type User = {
 type AuthContextValue = {
   user: User | null
   token: string | null
+  isAuthLoading: boolean
+  authUnavailable: boolean
+  retrySession: () => void
   login: (email: string, password: string) => Promise<User>
   register: (data: {
     name: string
@@ -89,12 +92,28 @@ async function postJson<T>(
   throw new Error('request_failed')
 }
 
+type RefreshedSession = { accessToken: string; user: User }
+
+let refreshRequest: Promise<RefreshedSession> | null = null
+
+function refreshSession() {
+  if (!refreshRequest) {
+    refreshRequest = postJson<RefreshedSession>('/api/auth/refresh', {}, { retries: 2 }).finally(() => {
+      refreshRequest = null
+    })
+  }
+  return refreshRequest
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
     const raw = localStorage.getItem(STORAGE_USER_KEY)
     return raw ? (JSON.parse(raw) as User) : null
   })
   const [token, setToken] = useState<string | null>(null)
+  const [isAuthLoading, setIsAuthLoading] = useState(true)
+  const [authUnavailable, setAuthUnavailable] = useState(false)
+  const [sessionRetry, setSessionRetry] = useState(0)
 
   useEffect(() => {
     if (user) localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user))
@@ -103,26 +122,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    postJson<{ accessToken: string; user: User }>('/api/auth/refresh', {}, { retries: 2 })
+    setIsAuthLoading(true)
+    setAuthUnavailable(false)
+    refreshSession()
       .then((data) => {
         if (cancelled) return
         setToken(data.accessToken)
         setUser(data.user)
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return
         setToken(null)
-        setUser(null)
+        if (err instanceof ApiRequestError && err.status === 401) {
+          setUser(null)
+          return
+        }
+        setAuthUnavailable(true)
+      })
+      .finally(() => {
+        if (!cancelled) setIsAuthLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [sessionRetry])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       token,
+      isAuthLoading,
+      authUnavailable,
+      retrySession: () => setSessionRetry((attempt) => attempt + 1),
       login: async (email, password) => {
         const data = await postJson<{ accessToken: string; user: User }>(
           '/api/auth/login',
@@ -131,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
         setToken(data.accessToken)
         setUser(data.user)
+        setAuthUnavailable(false)
         return data.user
       },
       register: async (data) => {
@@ -144,14 +176,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         setToken(res.accessToken)
         setUser(res.user)
+        setAuthUnavailable(false)
       },
       logout: () => {
         postJson('/api/auth/logout', {}).catch(() => {})
         setUser(null)
         setToken(null)
+        setAuthUnavailable(false)
       },
     }),
-    [user, token],
+    [user, token, isAuthLoading, authUnavailable],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

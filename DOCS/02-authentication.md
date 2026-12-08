@@ -34,6 +34,8 @@ O cookie é:
 - `secure` em produção (baseado no `AUTH_COOKIE_SECURE`)
 - `samesite=Lax` por padrão
 - `maxAge` baseado em `AUTH_REFRESH_TOKEN_TTL_SECONDS`
+- no carregamento, a interface aguarda a validação do refresh antes de liberar rotas protegidas
+- falhas de rede/servidor mantêm a sessão em estado de recuperação; apenas refresh inválido (`401`) encerra a sessão local
 
 ## Throttle / lockout de login
 

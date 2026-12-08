@@ -33,7 +33,7 @@ function apiBaseUrl() {
 }
 
 export default function App() {
-  const { user } = useAuth()
+  const { user, isAuthLoading, authUnavailable, retrySession } = useAuth()
   const [backendStatus, setBackendStatus] = useState<'checking' | 'ok' | 'down'>('checking')
   const [retrying, setRetrying] = useState(false)
 
@@ -71,7 +71,7 @@ export default function App() {
     }
   }, [backendStatus, checkBackend])
 
-  if (user && backendStatus === 'checking') {
+  if (isAuthLoading || (user && backendStatus === 'checking')) {
     // Minimal loader screen — same light bg as the error pages, but
     // no big code / no illustration to avoid flashing on every refresh.
     return (
@@ -82,6 +82,22 @@ export default function App() {
           Verificando o sistema...
         </div>
       </div>
+    )
+  }
+
+  if (authUnavailable) {
+    return (
+      <ErrorScreen
+        code={503}
+        title="Não foi possível verificar sua sessão"
+        subtitle="Sua sessão não foi encerrada. Verifique a conexão e tente novamente."
+        actions={
+          <button type="button" className="btn-primary" onClick={retrySession}>
+            <RefreshCw className="h-4 w-4" />
+            Tentar novamente
+          </button>
+        }
+      />
     )
   }
 

@@ -46,6 +46,66 @@ describe('Acesso e autenticação', () => {
     cy.get('[data-testid="dashboard-page"]').should('be.visible')
   })
 
+  it('restaura a sessão da empresa ao recarregar a página', () => {
+    let refreshCalls = 0
+    cy.intercept('POST', '**/api/auth/refresh', (request) => {
+      refreshCalls += 1
+      request.reply(
+        refreshCalls === 1
+          ? { statusCode: 401, body: { error: 'unauthenticated' } }
+          : { statusCode: 200, body: { accessToken: 'restored-token', user: companyUser } },
+      )
+    }).as('refreshSession')
+    cy.intercept('POST', '**/api/auth/login', {
+      statusCode: 200,
+      body: { accessToken: 'qa-token', user: companyUser },
+    }).as('companyLogin')
+
+    cy.visit('/login', {
+      onBeforeLoad(window) {
+        window.localStorage.clear()
+      },
+    })
+    cy.wait('@refreshSession').its('response.statusCode').should('eq', 401)
+    cy.get('[data-testid="login-email-input"]').type('fornecedor.qa@example.test')
+    cy.get('[data-testid="login-password-input"]').type('Senha-de-teste-123!')
+    cy.get('[data-testid="login-submit-btn"]').click()
+    cy.wait('@companyLogin')
+    cy.location('pathname').should('eq', '/dashboard')
+
+    cy.reload()
+    cy.wait('@refreshSession').its('response.statusCode').should('eq', 200)
+    cy.location('pathname').should('eq', '/dashboard')
+    cy.get('[data-testid="dashboard-page"]').should('be.visible')
+  })
+
+  it('permite recuperar a sessão após uma falha temporária de refresh', () => {
+    let refreshCalls = 0
+    cy.intercept('POST', '**/api/auth/refresh', (request) => {
+      refreshCalls += 1
+      request.reply(
+        refreshCalls <= 3
+          ? { statusCode: 503, body: { error: 'service_unavailable' } }
+          : { statusCode: 200, body: { accessToken: 'restored-token', user: companyUser } },
+      )
+    }).as('refreshSession')
+
+    cy.visit('/dashboard', {
+      onBeforeLoad(window) {
+        window.localStorage.setItem('nexa.auth.user', JSON.stringify(companyUser))
+      },
+    })
+    cy.wait('@refreshSession').its('response.statusCode').should('eq', 503)
+    cy.wait('@refreshSession').its('response.statusCode').should('eq', 503)
+    cy.wait('@refreshSession').its('response.statusCode').should('eq', 503)
+    cy.contains('Não foi possível verificar sua sessão').should('be.visible')
+    cy.location('pathname').should('eq', '/dashboard')
+
+    cy.contains('button', 'Tentar novamente').click()
+    cy.wait('@refreshSession').its('response.statusCode').should('eq', 200)
+    cy.get('[data-testid="dashboard-page"]').should('be.visible')
+  })
+
   it('TC-UI-AUT-004 abre o login de comprador pelo link', () => {
     cy.visitAs('/login', 'anonymous')
     cy.contains('a', 'Acesse o Portal B2B').click()
