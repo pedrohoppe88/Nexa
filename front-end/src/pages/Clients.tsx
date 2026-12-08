@@ -148,7 +148,17 @@ function normalizeClientName(raw: string) {
   const trimmed = raw.trim().replace(/\s+/g, ' ')
   if (!trimmed) return ''
 
+  const isWholeStringUpper =
+    trimmed.includes(' ') &&
+    trimmed === trimmed.toLocaleUpperCase('pt-BR') &&
+    trimmed !== trimmed.toLocaleLowerCase('pt-BR')
+
   const cap = (value: string) => {
+    const isAllUpperToken =
+      value.length >= 2 &&
+      value === value.toLocaleUpperCase('pt-BR') &&
+      value !== value.toLocaleLowerCase('pt-BR')
+    if (isAllUpperToken && !isWholeStringUpper) return value
     const lower = value.toLocaleLowerCase('pt-BR')
     if (!lower) return ''
     return lower.slice(0, 1).toLocaleUpperCase('pt-BR') + lower.slice(1)
@@ -241,10 +251,24 @@ function formatMoneyBRLFromCents(cents: number) {
   return money.format((Number.isFinite(cents) ? cents : 0) / 100)
 }
 
+function validatePortalPassword(password: string, confirm: string, mismatchMessage: string): string | null {
+  if (password !== confirm) return mismatchMessage
+  if (
+    password.length < 12 ||
+    !/[a-z]/.test(password) ||
+    !/[A-Z]/.test(password) ||
+    !/[0-9]/.test(password) ||
+    !/[^A-Za-z0-9\s]/.test(password)
+  ) {
+    return 'A senha do portal precisa ter 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.'
+  }
+  return null
+}
+
 function parseMoneyBRLToCents(raw: string) {
   const txt = (raw || '').trim()
   if (!txt) return null
-  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '')
+  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '')
   const value = Number(normalized)
   if (!Number.isFinite(value) || value < 0) return null
   return Math.round(value * 100)
@@ -858,18 +882,13 @@ export default function Clients() {
     }
     if (isEditing && !hasEditChanges) return
     if (!isEditing && newClientPortalAccess) {
-      if (newClientPortalPassword !== newClientPortalPasswordConfirm) {
-        setFormError('As senhas do Portal B2B não coincidem.')
-        return
-      }
-      if (
-        newClientPortalPassword.length < 12 ||
-        !/[a-z]/.test(newClientPortalPassword) ||
-        !/[A-Z]/.test(newClientPortalPassword) ||
-        !/[0-9]/.test(newClientPortalPassword) ||
-        !/[^A-Za-z0-9\s]/.test(newClientPortalPassword)
-      ) {
-        setFormError('A senha do portal precisa ter 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.')
+      const portalErr = validatePortalPassword(
+        newClientPortalPassword,
+        newClientPortalPasswordConfirm,
+        'As senhas do Portal B2B não coincidem.',
+      )
+      if (portalErr) {
+        setFormError(portalErr)
         return
       }
     }
@@ -1013,8 +1032,13 @@ export default function Clients() {
   async function onSavePortalAccess(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!token || !portalAccessTarget) return
-    if (portalPassword !== portalPasswordConfirm) {
-      setPortalAccessError('As senhas informadas não coincidem.')
+    const portalErr = validatePortalPassword(
+      portalPassword,
+      portalPasswordConfirm,
+      'As senhas informadas não coincidem.',
+    )
+    if (portalErr) {
+      setPortalAccessError(portalErr)
       return
     }
 
@@ -1710,6 +1734,7 @@ export default function Clients() {
                   data-tab={modalTab}
                   className="space-y-4"
                   onSubmit={onSaveClient}
+                  noValidate
                 >
                   {modalTab === 'pessoais' ? (
                     <>

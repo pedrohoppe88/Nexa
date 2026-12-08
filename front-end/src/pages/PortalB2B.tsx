@@ -49,6 +49,7 @@ export default function PortalB2B() {
 
   // Carrinho
   const [cart, setCart] = useState<Array<{ product: ShowcaseProduct; quantity: number }>>([])
+  const [qtyDrafts, setQtyDrafts] = useState<Record<number, string>>({})
   const [notes, setNotes] = useState('')
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false)
   const [payingOrderId, setPayingOrderId] = useState<number | null>(null)
@@ -96,6 +97,12 @@ export default function PortalB2B() {
   // Remover do carrinho
   const removeFromCart = (productId: number) => {
     setCart((prev) => prev.filter((item) => item.product.id !== productId))
+    setQtyDrafts((prev) => {
+      if (!(productId in prev)) return prev
+      const next = { ...prev }
+      delete next[productId]
+      return next
+    })
   }
 
   // Alterar quantidade no carrinho
@@ -130,6 +137,7 @@ export default function PortalB2B() {
       })
       setSuccessMsg('Requisição B2B enviada com sucesso! Aguardando aprovação da fornecedora.')
       setCart([])
+      setQtyDrafts({})
       setNotes('')
       setActiveTab('pedidos')
       loadData()
@@ -454,8 +462,40 @@ export default function PortalB2B() {
                         type="number"
                         min="1"
                         max={item.product.availableStock || 99999}
-                        value={item.quantity}
-                        onChange={(e) => updateCartQty(item.product.id, Number(e.target.value))}
+                        value={qtyDrafts[item.product.id] ?? String(item.quantity)}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          if (raw === '') {
+                            setQtyDrafts((prev) => ({ ...prev, [item.product.id]: '' }))
+                            return
+                          }
+                          const parsed = Number(raw)
+                          if (Number.isFinite(parsed) && parsed > 0) {
+                            setQtyDrafts((prev) => {
+                              if (!(item.product.id in prev)) return prev
+                              const next = { ...prev }
+                              delete next[item.product.id]
+                              return next
+                            })
+                            updateCartQty(item.product.id, parsed)
+                            return
+                          }
+                          setQtyDrafts((prev) => ({ ...prev, [item.product.id]: raw }))
+                        }}
+                        onBlur={() => {
+                          const draft = qtyDrafts[item.product.id]
+                          if (draft === undefined) return
+                          const parsed = Number(draft)
+                          if (draft !== '' && Number.isFinite(parsed) && parsed <= 0) {
+                            updateCartQty(item.product.id, 0)
+                            return
+                          }
+                          setQtyDrafts((prev) => {
+                            const next = { ...prev }
+                            delete next[item.product.id]
+                            return next
+                          })
+                        }}
                         className="input py-1 px-2 text-xs w-20 text-center font-bold"
                       />
                       <span className="text-xs text-slate-500">{item.product.unit}</span>

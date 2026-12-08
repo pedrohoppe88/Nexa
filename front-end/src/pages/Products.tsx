@@ -60,7 +60,7 @@ function formatMoneyBRLFromCents(cents: number) {
 function parseMoneyBRLToCents(raw: string): number | null {
   const txt = (raw || '').trim()
   if (!txt) return 0
-  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '')
+  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '')
   if (!normalized) return null
   const value = Number(normalized)
   if (!Number.isFinite(value) || value < 0) return null
@@ -70,7 +70,7 @@ function parseMoneyBRLToCents(raw: string): number | null {
 function parseQuantityBR(raw: string): number | null {
   const txt = (raw || '').trim()
   if (!txt) return 0
-  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '')
+  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '')
   if (!normalized) return null
   const value = Number(normalized)
   if (!Number.isFinite(value) || value < 0) return null

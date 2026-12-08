@@ -116,7 +116,7 @@ function formatMoneyBRLFromCents(cents: number) {
 function parseMoneyBRLToCents(raw: string) {
   const txt = (raw || '').trim()
   if (!txt) return null
-  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '')
+  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '')
   const value = Number(normalized)
   if (!Number.isFinite(value) || value < 0) return null
   return Math.round(value * 100)
@@ -163,7 +163,7 @@ export default function Sales() {
   const [createAmount, setCreateAmount] = useState('')
   const [createWhen, setCreateWhen] = useState('')
   const [createStatus, setCreateStatus] = useState<Purchase['status']>('pago')
-  const [createInstallmentsCount, setCreateInstallmentsCount] = useState(1)
+  const [createInstallmentsCount, setCreateInstallmentsCount] = useState('1')
   const [createPaymentMethodId, setCreatePaymentMethodId] = useState<number | null>(null)
   const [createItems, setCreateItems] = useState<Array<{ productId: number | null; quantity: string }>>([])
   const [createNotes, setCreateNotes] = useState('')
@@ -323,7 +323,7 @@ export default function Sales() {
     setCreateAmount('')
     setCreateWhen('')
     setCreateStatus('pago')
-    setCreateInstallmentsCount(1)
+    setCreateInstallmentsCount('1')
     setCreatePaymentMethodId(null)
     setCreateItems([])
     setCreateNotes('')
@@ -359,7 +359,7 @@ export default function Sales() {
           purchasedAt,
           amountCents: cents,
           status: createStatus,
-          installmentsCount: createInstallmentsCount,
+          installmentsCount: Math.max(1, Math.min(60, Number(createInstallmentsCount) || 1)),
           paymentMethodId: createPaymentMethodId ?? undefined,
           items: createItems
             .map((it) => ({
@@ -1001,8 +1001,13 @@ export default function Sales() {
                           type="number"
                           min={1}
                           max={60}
-                          value={String(createInstallmentsCount)}
-                          onChange={(e) => setCreateInstallmentsCount(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                          value={createInstallmentsCount}
+                          onChange={(e) => setCreateInstallmentsCount(e.target.value)}
+                          onBlur={() =>
+                            setCreateInstallmentsCount((prev) =>
+                              String(Math.max(1, Math.min(60, Number(prev) || 1))),
+                            )
+                          }
                           disabled={createBusy}
                         />
                       </div>

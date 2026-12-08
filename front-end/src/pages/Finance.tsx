@@ -158,7 +158,7 @@ function monthRange(month: string) {
 function parseMoneyBRLToCents(raw: string) {
   const txt = (raw || '').trim()
   if (!txt) return null
-  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '')
+  const normalized = txt.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '')
   const value = Number(normalized)
   if (!Number.isFinite(value) || value <= 0) return null
   return Math.round(value * 100)

@@ -87,6 +87,7 @@ Guias disponíveis na pasta `DOCS/`:
 - **Inventário**: [DOCS/15-inventory.md](./DOCS/15-inventory.md)
 - **Gerenciamento Administrativo**: [DOCS/16-admin-management.md](./DOCS/16-admin-management.md)
 - **Arquitetura & Reestruturação B2B**: [DOCS/17-arquitetura-reestruturacao-b2b.md](./DOCS/17-arquitetura-reestruturacao-b2b.md)
+- **Atualização B2B implementada**: [DOCS/b2b-fluxo-implementado.md](./DOCS/b2b-fluxo-implementado.md)
 - **Qualidade & Casos de Teste (QA)**: [DOCS/qa/README.md](./DOCS/qa/README.md)
 - **IA / Agente**: [DOCS/ai/README.md](./DOCS/ai/README.md)
 - **Fluxo B2B implementado**: seção [Fluxo B2B](#fluxo-b2b-implementado)
@@ -115,6 +116,7 @@ Guias disponíveis na pasta `DOCS/`:
 | 15 | [Inventário](./DOCS/15-inventory.md) | Gestão de estoque, lotes, FEFO, movimentações e alertas |
 | 16 | [Gerenciamento Administrativo](./DOCS/16-admin-management.md) | Gestão de usuários, permissões e logs do sistema |
 | 17 | [Arquitetura & Reestruturação B2B](./DOCS/17-arquitetura-reestruturacao-b2b.md) | Plataforma B2B, Gestão de Insumos, Expedição & Rastreabilidade |
+| B2B | [Atualização B2B implementada](./DOCS/b2b-fluxo-implementado.md) | Detalhes do portal comprador, pedidos, lotes, pagamento demonstrativo, despacho, rastreio, segurança e limites atuais |
 | 18 | [Qualidade & Casos de Teste (QA)](./DOCS/qa/README.md) | Planos de Teste de UI, Validação de Telas e Caixa Branca |
 | ai | [IA / Agente](./DOCS/ai/README.md) | Agente conversacional com LangChain, Groq/OpenAI, RAG semântico |
 
@@ -169,6 +171,8 @@ Nexa-Solution/
 ```
 
 ## Fluxo B2B implementado
+
+Para o registro detalhado do escopo entregue, das regras, dos endpoints, dos testes e dos limites atuais, consulte [Atualização B2B — fluxo implementado](./DOCS/b2b-fluxo-implementado.md).
 
 Este fluxo conecta a empresa fornecedora ao cliente comprador, mantendo os pedidos vinculados ao cliente cadastrado e ao estoque da conta fornecedora.
 
@@ -242,4 +246,4 @@ O teste do módulo B2B cobre a autorização de compradores/fornecedores; o buil
 | 2026-05-28 | 3.4.1  | Documenta retry inteligente no `Status` (health-check real + `state.from` para voltar à origem) e que `403` em rotas autenticadas agora dispara logout em vez de `/status/403` |
 | 2026-05-28 | 3.5.0  | Documenta módulo Produtos: `GET/POST /api/products`, `GET/PUT/DELETE /api/products/:id`, tabela `public.products`, SKU/barcode únicos por conta, página `/produtos` |
 | 2026-06-06 | 3.6.0  | Arquitetura: adiciona gateway Nginx e separa APIs em microserviços (`services/core` e `services/products`) mantendo o mesmo contrato `/api/*` |
-| 2026-11-25 | 3.7.0  | Documenta o fluxo B2B implementado: login comprador vinculado ao cliente, pedidos, reserva FEFO, pagamento simulado registrado como venda/receita, despacho, rastreabilidade e reconciliação do estoque por lotes |
+| 2026-11-25 | 3.7.0  | Documenta o fluxo B2B implementado: login comprador vinculado ao cliente, pedidos, reserva FEFO, pagamento simulado registrado como venda/receita, despacho, rastreabilidade e reconciliação do estoque por lotes; ver [documentação detalhada](./DOCS/b2b-fluxo-implementado.md) |

@@ -21,6 +21,7 @@
 - [15 — Inventário](./15-inventory.md)
 - [16 — Gerenciamento Administrativo](./16-admin-management.md)
 - [17 — Arquitetura e Reestruturação B2B (Insumos, Expedição & Rastreabilidade)](./17-arquitetura-reestruturacao-b2b.md)
+- [Atualização B2B — fluxo implementado](./b2b-fluxo-implementado.md)
 - [18 — Qualidade de Software & Casos de Teste (QA)](./qa/README.md)
 
 
