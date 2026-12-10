@@ -42,6 +42,8 @@ def ensure_schema() -> bool:
 
         # Bootstrap traceability SEMPRE (para garantir que as tabelas existam)
         sql_traceability = sql_dir / "80_traceability.sql"
+        sql_clients_indexes = sql_dir / "31_clients_pagination_indexes.sql"
+        sql_performance_indexes = sql_dir / "32_performance_indexes.sql"
 
         schema_ok = (
             table_regclass is not None
@@ -60,6 +62,12 @@ def ensure_schema() -> bool:
         # (idempotente via IF NOT EXISTS, então não há risco de duplicar)
         if sql_traceability.exists():
             cursor.execute(sql_traceability.read_text(encoding="utf-8"))
+
+        if sql_clients_indexes.exists():
+            cursor.execute(sql_clients_indexes.read_text(encoding="utf-8"))
+
+        if sql_performance_indexes.exists():
+            cursor.execute(sql_performance_indexes.read_text(encoding="utf-8"))
 
         sql_b2b = sql_dir / "90_b2b_supply_chain.sql"
         if sql_b2b.exists():

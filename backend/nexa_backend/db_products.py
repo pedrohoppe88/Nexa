@@ -103,18 +103,144 @@ def _row_to_product(row) -> dict:
     }
 
 
-def list_products(*, account_id: int) -> list[dict]:
+def list_products(
+    *,
+    account_id: int,
+    page: int,
+    page_size: int,
+    query: str | None,
+    status: str | None,
+    category: str | None,
+) -> dict:
+    filters = ["account_id = %s"]
+    params: list[object] = [int(account_id)]
+
+    if query:
+        search = f"%{query.lower()}%"
+        filters.append(
+            """
+            (
+              lower(name) like %s
+              or lower(coalesce(sku, '')) like %s
+              or lower(coalesce(barcode, '')) like %s
+              or lower(coalesce(category, '')) like %s
+            )
+            """
+        )
+        params.extend([search] * 4)
+    if status:
+        filters.append("status = %s")
+        params.append(status)
+    if category:
+        filters.append("category = %s")
+        params.append(category)
+
+    filter_sql = " and ".join(filters)
+    offset = (page - 1) * page_size
+
     with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            select
+              count(*)::int,
+              count(*) filter (where status = 'ativo')::int,
+              count(*) filter (where status = 'inativo')::int,
+              count(*) filter (where status = 'ativo' and stock_quantity <= 0)::int,
+              count(*) filter (
+                where status = 'ativo'
+                  and stock_quantity > 0
+                  and stock_quantity <= stock_min
+              )::int,
+              count(*) filter (
+                where status = 'ativo'
+                  and stock_min > 0
+                  and stock_quantity > stock_min
+                  and stock_quantity <= stock_min * 2
+              )::int,
+              coalesce(sum(cost_cents * stock_quantity), 0)::bigint
+            from public.products
+            where account_id = %s
+            """,
+            [int(account_id)],
+        )
+        (
+            _,
+            active_items,
+            inactive_items,
+            critical_stock,
+            low_stock,
+            medium_stock,
+            stock_value_cents,
+        ) = cursor.fetchone()
+
+        cursor.execute(
+            f"select count(*)::int from public.products where {filter_sql}",
+            params,
+        )
+        total_items = int(cursor.fetchone()[0])
+
+        cursor.execute(
+            f"""
+            select distinct category
+            from public.products
+            where account_id = %s and category is not null
+            order by category asc
+            """,
+            [int(account_id)],
+        )
+        categories = [str(row[0]) for row in cursor.fetchall()]
+
         cursor.execute(
             f"""
             select {PRODUCT_COLUMNS}
             from public.products
+            where {filter_sql}
+            order by lower(name) asc, id asc
+            limit %s offset %s
+            """,
+            [*params, int(page_size), int(offset)],
+        )
+        products = [_row_to_product(row) for row in cursor.fetchall()]
+
+    total_pages = (total_items + page_size - 1) // page_size
+    return {
+        "products": products,
+        "pagination": {
+            "page": page,
+            "pageSize": page_size,
+            "totalItems": total_items,
+            "totalPages": total_pages,
+            "statusCounts": {
+                "active": int(active_items),
+                "inactive": int(inactive_items),
+            },
+            "stockCounts": {
+                "critical": int(critical_stock),
+                "low": int(low_stock),
+                "medium": int(medium_stock),
+            },
+            "stockValueCents": int(stock_value_cents),
+        },
+        "categories": categories,
+    }
+
+
+def list_product_options(*, account_id: int) -> list[dict]:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            select id, name, unit
+            from public.products
             where account_id = %s
+              and status = 'ativo'
             order by lower(name) asc, id asc
             """,
             [int(account_id)],
         )
-        return [_row_to_product(row) for row in cursor.fetchall()]
+        return [
+            {"id": int(product_id), "name": str(name), "unit": str(unit)}
+            for product_id, name, unit in cursor.fetchall()
+        ]
 
 
 def get_product(*, account_id: int, product_id: int) -> dict | None:

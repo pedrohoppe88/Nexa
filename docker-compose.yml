@@ -1,4 +1,41 @@
 services:
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: nexa-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-remote-write-receiver
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - nexa_prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: nexa-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - nexa_grafana_data:/var/lib/grafana
+
+  redis:
+    image: redis:7-alpine
+    container_name: nexa-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   db:
     image: pgvector/pgvector:pg16
     container_name: nexa-postgres
@@ -27,13 +64,41 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend,testserver
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-7}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-10}
+      POSTGRES_POOL_MAX_SIZE: ${POSTGRES_POOL_MAX_SIZE:-6}
+      CACHE_BACKEND: django_redis.cache.RedisCache
+      CACHE_LOCATION: redis://redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./backend:/app
+    command:
+      - gunicorn
+      - nexa_backend.wsgi:application
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "${GUNICORN_WORKERS:-7}"
+      - --threads
+      - "${GUNICORN_THREADS:-10}"
+      - --worker-class
+      - gthread
+      - --timeout
+      - "60"
+      - --keep-alive
+      - "5"
+      - --backlog
+      - "2048"
+      - --max-requests
+      - "1000"
+      - --max-requests-jitter
+      - "50"
 
   front-end:
     build:
@@ -111,7 +176,34 @@ services:
     volumes:
       - ./services/rastreability:/app
 
+  k6:
+    image: grafana/k6:latest
+    profiles:
+      - performance
+    environment:
+      BASE_URL: http://backend:8000
+      K6_TEST_EMAIL: ${K6_TEST_EMAIL:-k6-load@local.test}
+      K6_TEST_PASSWORD: ${K6_TEST_PASSWORD:-NexaLoad!Test2026}
+      K6_CAPACITY_PROBE: ${K6_CAPACITY_PROBE:-false}
+      K6_HUNDRED_VU_PROBE: ${K6_HUNDRED_VU_PROBE:-false}
+      K6_SMOKE_PROBE: ${K6_SMOKE_PROBE:-false}
+      K6_OUT: ${K6_OUT:-experimental-prometheus-rw}
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM: "false"
+      K6_PROMETHEUS_RW_TREND_STATS: p(95),p(99)
+    volumes:
+      - ./performance/k6:/scripts:ro
+      - ./performance/k6/results:/results
+    depends_on:
+      - backend
+      - prometheus
+    command:
+      - run
+      - /scripts/load-test.js
+
 volumes:
 
   nexa_postgres_data:
   nexa_whatsapp_auth:
+  nexa_prometheus_data:
+  nexa_grafana_data:

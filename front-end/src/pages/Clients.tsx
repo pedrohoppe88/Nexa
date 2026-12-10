@@ -70,6 +70,17 @@ type Client = {
   lastPurchaseAt?: string | null
 }
 
+type ClientsPagination = {
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+  statusCounts: {
+    active: number
+    inactive: number
+  }
+}
+
 const navItems: Array<{ label: string; to?: string; icon: any; key: string; adminOnly?: boolean }> = [
   { label: 'Visão geral', icon: Home, to: '/dashboard', key: 'dashboard' },
   { label: 'Clientes', icon: Users, to: '/clientes', key: 'clientes' },
@@ -280,8 +291,17 @@ export default function Clients() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'todos' | ClientStatus>('todos')
   const [clients, setClients] = useState<Client[]>([])
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState<ClientsPagination>({
+    page: 1,
+    pageSize: 50,
+    totalItems: 0,
+    totalPages: 0,
+    statusCounts: { active: 0, inactive: 0 },
+  })
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
@@ -397,14 +417,30 @@ export default function Clients() {
   }
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(query), 300)
+    return () => window.clearTimeout(timeout)
+  }, [query])
+
+  useEffect(() => {
     let cancelled = false
     if (!token) return
     setLoading(true)
     setPageError(null)
-    requestJson<{ clients: Client[] }>('/api/clients', { method: 'GET', token })
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: '50',
+    })
+    if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim())
+    if (statusFilter !== 'todos') params.set('status', statusFilter)
+
+    requestJson<{ clients: Client[]; pagination: ClientsPagination }>(`/api/clients?${params.toString()}`, {
+      method: 'GET',
+      token,
+    })
       .then((data) => {
         if (cancelled) return
         setClients(Array.isArray(data.clients) ? data.clients : [])
+        setPagination(data.pagination)
         setLoading(false)
       })
       .catch((err) => {
@@ -436,27 +472,11 @@ export default function Clients() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, page, debouncedQuery, statusFilter])
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return clients
-      .filter((c) => (statusFilter === 'todos' ? true : c.status === statusFilter))
-      .filter((c) => {
-        if (!q) return true
-        return (
-          c.name.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          (c.cpfCnpj || '').toLowerCase().includes(q) ||
-          (c.clientType || '').toLowerCase().includes(q) ||
-          `${c.city || ''} ${c.state || ''}`.toLowerCase().includes(q)
-        )
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-  }, [clients, query, statusFilter])
-
-  const totalActive = useMemo(() => clients.filter((c) => c.status === 'ativo').length, [clients])
-  const totalInactive = useMemo(() => clients.filter((c) => c.status === 'inativo').length, [clients])
+  const filtered = clients
+  const totalActive = pagination.statusCounts.active
+  const totalInactive = pagination.statusCounts.inactive
 
   const initials = initialsFromName(user?.name || 'U')
 
@@ -1172,7 +1192,10 @@ export default function Clients() {
                 className="input w-80 pl-10"
                 placeholder="Buscar por nome, e-mail, CPF/CNPJ, tipo ou cidade..."
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setPage(1)
+                }}
               />
             </div>
           </div>
@@ -1255,11 +1278,14 @@ export default function Clients() {
               className={`card text-left transition hover:border-slate-300 ${
                 statusFilter === 'todos' ? 'border-agro-300 bg-agro-50/40' : ''
               }`}
-              onClick={() => setStatusFilter('todos')}
+              onClick={() => {
+                setStatusFilter('todos')
+                setPage(1)
+              }}
             >
               <p className="text-sm text-slate-500">Total</p>
               <p data-testid="clients-total-todos-value" className="mt-1 text-2xl font-bold text-slate-900">
-                {clients.length}
+                {pagination.statusCounts.active + pagination.statusCounts.inactive}
               </p>
             </button>
             <button
@@ -1269,7 +1295,10 @@ export default function Clients() {
               className={`card text-left transition hover:border-slate-300 ${
                 statusFilter === 'ativo' ? 'border-agro-300 bg-agro-50/40' : ''
               }`}
-              onClick={() => setStatusFilter('ativo')}
+              onClick={() => {
+                setStatusFilter('ativo')
+                setPage(1)
+              }}
             >
               <p className="text-sm text-slate-500">Ativos</p>
               <p data-testid="clients-total-ativo-value" className="mt-1 text-2xl font-bold text-slate-900">
@@ -1283,7 +1312,10 @@ export default function Clients() {
               className={`card text-left transition hover:border-slate-300 ${
                 statusFilter === 'inativo' ? 'border-agro-300 bg-agro-50/40' : ''
               }`}
-              onClick={() => setStatusFilter('inativo')}
+              onClick={() => {
+                setStatusFilter('inativo')
+                setPage(1)
+              }}
             >
               <p className="text-sm text-slate-500">Inativos</p>
               <p data-testid="clients-total-inativo-value" className="mt-1 text-2xl font-bold text-slate-900">
@@ -1302,12 +1334,15 @@ export default function Clients() {
                   className="input pl-10"
                   placeholder="Buscar por nome, e-mail, CPF/CNPJ, tipo ou cidade..."
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setPage(1)
+                  }}
                 />
               </div>
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <span data-testid="clients-count" className="font-semibold text-slate-900">
-                  {filtered.length}
+                  {pagination.totalItems}
                 </span>
                 resultados
               </div>
@@ -1457,6 +1492,29 @@ export default function Clients() {
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-200 px-5 py-4 text-sm text-slate-600">
+              <span>
+                Página {pagination.page} de {Math.max(pagination.totalPages, 1)}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-200 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={pagination.page <= 1 || loading}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-200 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={pagination.page >= pagination.totalPages || loading}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  Próxima
+                </button>
+              </div>
             </div>
           </section>
         </main>

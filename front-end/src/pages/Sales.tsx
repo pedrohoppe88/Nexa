@@ -3,6 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, Calendar, Home, LogOut, Menu, MessageCircle, Package, History, Plus, Search, Settings, ShoppingBag, Trash2, TrendingUp, Users, Wallet, X, UserCog } from 'lucide-react'
 import Logo from '../components/Logo'
 import { useAuth } from '../context/AuthContext'
+import { clientsApi } from '../api/clients'
+import { productsApi } from '../api/products'
 
 type ClientSummary = {
   id: number
@@ -152,9 +154,12 @@ export default function Sales() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [clientFilter, setClientFilter] = useState<'todos' | number>('todos')
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [sales, setSales] = useState<SaleRow[]>([])
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 50, totalItems: 0, totalPages: 0 })
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -178,48 +183,58 @@ export default function Sales() {
   }
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(query), 300)
+    return () => window.clearTimeout(timeout)
+  }, [query])
+
+  useEffect(() => {
     let cancelled = false
     if (!token) return
 
     setLoading(true)
     setPageError(null)
 
-    requestJson<{ clients: ClientSummary[] }>('/api/clients', { method: 'GET', token })
-      .then(async (data) => {
-        const list = Array.isArray(data.clients) ? data.clients : []
-        if (cancelled) return
-        setClients(list)
+    const params = new URLSearchParams({ page: String(page), pageSize: '50' })
+    if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim())
+    if (clientFilter !== 'todos') params.set('clientId', String(clientFilter))
 
-        const rows = await Promise.all(
-          list.map(async (c) => {
-            try {
-              const res = await requestJson<{ purchases: Purchase[] }>(`/api/clients/${c.id}/purchases`, {
-                method: 'GET',
-                token,
-              })
-              const purchases = Array.isArray(res.purchases) ? res.purchases : []
-              return purchases.map<SaleRow>((p) => ({
-                key: `${c.id}-${p.id}`,
-                clientId: c.id,
-                clientName: c.name,
-                purchaseId: p.id,
-                purchasedAt: p.purchasedAt,
-                amountCents: Number(p.amountCents) || 0,
-                status: p.status,
-                installmentsCount: Number(p.installmentsCount) || 1,
-                paymentMethodId: p.paymentMethodId ?? null,
-                estimatedProfitCents: Number(p.estimatedProfitCents) || 0,
-                notes: (p.notes ?? null) as string | null,
-              }))
-            } catch (err) {
-              if (err instanceof ApiRequestError && (err.status === 401 || err.code === 'unauthorized')) throw err
-              return []
-            }
-          }),
+    Promise.all([
+      clientsApi.options(token),
+      requestJson<{
+        sales: Array<{
+          id: number
+          clientId: number
+          clientName: string
+          purchasedAt: string | null
+          amountCents: number
+          status: SaleRow['status']
+          paymentMethodId: number | null
+          installmentsCount: number
+          estimatedProfitCents: number
+          notes?: string | null
+        }>
+        pagination: { page: number; pageSize: number; totalItems: number; totalPages: number }
+      }>(`/api/sales?${params.toString()}`, { method: 'GET', token }),
+    ])
+      .then(([clientOptions, salesResult]) => {
+        if (cancelled) return
+        setClients(clientOptions.options)
+        setSales(
+          salesResult.sales.map((sale) => ({
+            key: `${sale.clientId}-${sale.id}`,
+            clientId: sale.clientId,
+            clientName: sale.clientName,
+            purchaseId: sale.id,
+            purchasedAt: sale.purchasedAt,
+            amountCents: Number(sale.amountCents) || 0,
+            status: sale.status,
+            installmentsCount: Number(sale.installmentsCount) || 1,
+            paymentMethodId: sale.paymentMethodId,
+            estimatedProfitCents: Number(sale.estimatedProfitCents) || 0,
+            notes: (sale.notes ?? null) as string | null,
+          })),
         )
-
-        if (cancelled) return
-        setSales(rows.flat().sort(sortByPurchasedAtDesc))
+        setPagination(salesResult.pagination)
         setLoading(false)
       })
       .catch((err) => {
@@ -253,22 +268,9 @@ export default function Sales() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, page, debouncedQuery, clientFilter])
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return sales
-      .filter((s) => (clientFilter === 'todos' ? true : s.clientId === clientFilter))
-      .filter((s) => {
-        if (!q) return true
-        return (
-          s.clientName.toLowerCase().includes(q) ||
-          String(s.purchaseId).includes(q) ||
-          (s.notes || '').toLowerCase().includes(q)
-        )
-      })
-      .sort(sortByPurchasedAtDesc)
-  }, [sales, query, clientFilter])
+  const filtered = sales
 
   const totals = useMemo(() => {
     const now = new Date()
@@ -305,8 +307,8 @@ export default function Sales() {
     setCreateError(null)
     if (clients.length && createClientId === null) setCreateClientId(clients[0].id)
     if (token) {
-      requestJson<{ products: ProductOption[] }>('/api/products', { method: 'GET', token })
-        .then((res) => setProducts(Array.isArray(res.products) ? res.products : []))
+      productsApi.options(token)
+        .then((res) => setProducts(res.options))
         .catch(() => setProducts([]))
       requestJson<{ paymentMethods: PaymentMethod[] }>('/api/finance/payment-methods', { method: 'GET', token })
         .then((res) => setPaymentMethods(Array.isArray(res.paymentMethods) ? res.paymentMethods : []))
@@ -532,7 +534,10 @@ export default function Sales() {
                 className="input w-80 pl-10"
                 placeholder="Buscar por cliente, #id ou observação..."
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setPage(1)
+                }}
               />
             </div>
           </div>
@@ -627,7 +632,7 @@ export default function Sales() {
             <div data-testid="sales-total-all" className="card">
               <p className="text-sm text-slate-500">Total</p>
               <p data-testid="sales-total-all-value" className="mt-1 text-2xl font-bold text-slate-900">
-                {sales.length}
+                {pagination.totalItems}
               </p>
               <p className="mt-1 text-sm text-slate-500">registros</p>
             </div>
@@ -643,7 +648,10 @@ export default function Sales() {
                   className="input pl-10"
                   placeholder="Buscar por cliente, #id ou observação..."
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setPage(1)
+                  }}
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -656,7 +664,10 @@ export default function Sales() {
                     data-testid="sales-client-filter-select"
                     className="input pr-10"
                     value={String(clientFilter)}
-                    onChange={(e) => setClientFilter(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}
+                    onChange={(e) => {
+                      setClientFilter(e.target.value === 'todos' ? 'todos' : Number(e.target.value))
+                      setPage(1)
+                    }}
                   >
                     <option value="todos">Todos os clientes</option>
                     {clients
@@ -671,7 +682,30 @@ export default function Sales() {
                 </div>
               </div>
               <div data-testid="sales-count" className="text-sm text-slate-500">
-                {loading ? 'Carregando...' : `${filtered.length} vendas`}
+                {loading ? 'Carregando...' : `${pagination.totalItems} vendas`}
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-200 px-5 py-4 text-sm text-slate-600">
+                <span>
+                  Página {pagination.page} de {Math.max(pagination.totalPages, 1)}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-200 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={pagination.page <= 1 || loading}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-200 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={pagination.page >= pagination.totalPages || loading}
+                    onClick={() => setPage((current) => current + 1)}
+                  >
+                    Próxima
+                  </button>
+                </div>
               </div>
             </div>
 

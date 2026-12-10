@@ -39,6 +39,12 @@ Para rodar somente um spec:
 npx cypress run --spec "cypress/e2e/09-buyer-b2b.cy.ts"
 ```
 
+Os tipos globais do Cypress são configurados separadamente do build da aplicação. Para verificar os specs pelo TypeScript:
+
+```powershell
+npx tsc --project tsconfig.cypress.json --noEmit
+```
+
 O servidor de desenvolvimento precisa continuar ativo durante a execução. A configuração Cypress usa `http://localhost:5173`, viewport desktop de 1280 × 900, uma repetição em caso de falha no modo headless e screenshots de falhas. O padrão atual executa no Electron; Cypress 16.4 avisa que Electron está depreciado como navegador, então, se o Chrome estiver instalado, pode-se usar `npx cypress run --browser chrome`.
 
 ## Organização e rastreabilidade

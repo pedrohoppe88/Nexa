@@ -66,6 +66,43 @@ export interface ProductUpsertPayload {
   isKit: boolean
 }
 
+export interface ProductsPagination {
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+  statusCounts: {
+    active: number
+    inactive: number
+  }
+  stockCounts: {
+    critical: number
+    low: number
+    medium: number
+  }
+  stockValueCents: number
+}
+
+export interface ProductsListParams {
+  page?: number
+  pageSize?: number
+  q?: string
+  status?: ProductStatus
+  category?: string
+}
+
+export interface ProductsListResponse {
+  products: Product[]
+  pagination: ProductsPagination
+  categories: string[]
+}
+
+export interface ProductOption {
+  id: number
+  name: string
+  unit: ProductUnit
+}
+
 function apiBaseUrl() {
   const raw = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined
   return (raw && raw.trim()) || ''
@@ -101,8 +138,16 @@ async function requestJson<T>(
 }
 
 export const productsApi = {
-  list: (token: string) => 
-    requestJson<{ products: Product[] }>('/api/products', { method: 'GET', token }),
+  list: (token: string, params: ProductsListParams = {}) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== '') query.set(key, String(value))
+    })
+    return requestJson<ProductsListResponse>(`/api/products?${query.toString()}`, { method: 'GET', token })
+  },
+
+  options: (token: string) =>
+    requestJson<{ options: ProductOption[] }>('/api/products/options', { method: 'GET', token }),
 
   get: (token: string, id: number) => 
     requestJson<{ product: Product }>(`/api/products/${id}`, { method: 'GET', token }),

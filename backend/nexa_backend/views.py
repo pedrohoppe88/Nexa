@@ -15,6 +15,13 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
+from nexa_backend.dashboard_cache import (
+    acquire_dashboard_cache_lock,
+    get_dashboard_summary,
+    release_dashboard_cache_lock,
+    set_dashboard_summary,
+    wait_for_dashboard_summary,
+)
 from nexa_backend.db_accounts import (
     authenticate_account,
     clear_login_failures,
@@ -33,7 +40,6 @@ from nexa_backend.db_accounts import (
 )
 from nexa_backend.db_clients import (
     add_client_purchase,
-    count_clients,
     create_client,
     dashboard_sales_summary,
     delete_client,
@@ -41,6 +47,7 @@ from nexa_backend.db_clients import (
     get_client,
     get_client_by_phone,
     list_client_purchases,
+    list_client_options,
     list_sales,
     list_clients,
     update_client,
@@ -50,6 +57,7 @@ from nexa_backend.db_products import (
     delete_product,
     get_product,
     list_products,
+    list_product_options,
     update_product,
 )
 from nexa_backend.db_inventory import (
@@ -93,6 +101,21 @@ def _json_body(request: HttpRequest) -> dict:
     except (json.JSONDecodeError, UnicodeDecodeError):
         return {}
     return payload if isinstance(payload, dict) else {}
+
+
+def _pagination_params(
+    request: HttpRequest,
+    *,
+    default_page_size: int = 50,
+) -> tuple[int, int] | None:
+    try:
+        page = int(request.GET.get("page", "1"))
+        page_size = int(request.GET.get("pageSize", str(default_page_size)))
+    except ValueError:
+        return None
+    if page < 1 or page_size < 1 or page_size > 100:
+        return None
+    return page, page_size
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -1257,8 +1280,31 @@ def clients_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "unauthorized"}, status=401)
 
     if request.method == "GET":
-        clients = list_clients(account_id=int(account_id))
-        response = JsonResponse({"clients": clients})
+        try:
+            page = int(request.GET.get("page", "1"))
+            page_size = int(request.GET.get("pageSize", "50"))
+        except ValueError:
+            return JsonResponse({"error": "invalid_pagination"}, status=400)
+
+        query = str(request.GET.get("q") or "").strip()
+        status = str(request.GET.get("status") or "").strip().lower()
+        if (
+            page < 1
+            or page_size < 1
+            or page_size > 100
+            or len(query) > 120
+            or status not in {"", "ativo", "inativo"}
+        ):
+            return JsonResponse({"error": "invalid_pagination"}, status=400)
+
+        result = list_clients(
+            account_id=int(account_id),
+            page=page,
+            page_size=page_size,
+            query=query or None,
+            status=status or None,
+        )
+        response = JsonResponse(result)
         _no_store(response)
         return response
 
@@ -1355,6 +1401,19 @@ def clients_view(request: HttpRequest) -> JsonResponse:
         return response
 
     return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def client_options_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    response = JsonResponse({"options": list_client_options(account_id=int(account_id))})
+    _no_store(response)
+    return response
 
 
 @csrf_exempt
@@ -1589,9 +1648,6 @@ def sales_view(request: HttpRequest) -> JsonResponse:
     client_id_raw = str(request.GET.get("clientId") or "").strip()
     purchased_from = str(request.GET.get("from") or "").strip()
     purchased_to = str(request.GET.get("to") or "").strip()
-    limit_raw = str(request.GET.get("limit") or "").strip()
-    offset_raw = str(request.GET.get("offset") or "").strip()
-
     if q and (len(q) > 120 or "\x00" in q or _has_control_chars(q)):
         return JsonResponse({"error": "invalid_payload"}, status=400)
 
@@ -1602,19 +1658,6 @@ def sales_view(request: HttpRequest) -> JsonResponse:
         except ValueError:
             return JsonResponse({"error": "invalid_payload"}, status=400)
         if client_id <= 0:
-            return JsonResponse({"error": "invalid_payload"}, status=400)
-
-    limit = 200
-    if limit_raw:
-        try:
-            limit = int(limit_raw)
-        except ValueError:
-            return JsonResponse({"error": "invalid_payload"}, status=400)
-    offset = 0
-    if offset_raw:
-        try:
-            offset = int(offset_raw)
-        except ValueError:
             return JsonResponse({"error": "invalid_payload"}, status=400)
 
     def _valid_iso_dt(value: str) -> bool:
@@ -1633,16 +1676,25 @@ def sales_view(request: HttpRequest) -> JsonResponse:
     if purchased_to and not _valid_iso_dt(purchased_to):
         return JsonResponse({"error": "invalid_payload"}, status=400)
 
-    sales = list_sales(
+    pagination = _pagination_params(request, default_page_size=50)
+    if pagination is None:
+        return JsonResponse({"error": "invalid_pagination"}, status=400)
+    page, page_size = pagination
+    status = str(request.GET.get("status") or "").strip().lower()
+    if status not in {"", "pendente", "pago", "cancelado"}:
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+
+    result = list_sales(
         account_id=int(account_id),
         q=q or None,
         client_id=int(client_id) if client_id is not None else None,
         purchased_from=purchased_from or None,
         purchased_to=purchased_to or None,
-        limit=limit,
-        offset=offset,
+        page=page,
+        page_size=page_size,
+        status=status or None,
     )
-    response = JsonResponse({"sales": sales})
+    response = JsonResponse(result)
     _no_store(response)
     return response
 
@@ -1656,16 +1708,25 @@ def dashboard_summary_view(request: HttpRequest) -> JsonResponse:
     if request.method != "GET":
         return JsonResponse({"error": "method_not_allowed"}, status=405)
 
-    clients_total = count_clients(account_id=int(account_id))
-    sales = dashboard_sales_summary(account_id=int(account_id))
-    response = JsonResponse(
-        {
-            "summary": {
-                "clientsTotal": int(clients_total),
-                **sales,
-            }
-        }
-    )
+    cached_summary = get_dashboard_summary(account_id)
+    if cached_summary is None:
+        if acquire_dashboard_cache_lock(account_id):
+            try:
+                summary = get_dashboard_summary(account_id)
+                if summary is None:
+                    summary = dashboard_sales_summary(account_id=int(account_id))
+                    set_dashboard_summary(account_id, summary)
+            finally:
+                release_dashboard_cache_lock(account_id)
+        else:
+            summary = wait_for_dashboard_summary(account_id)
+            if summary is None:
+                summary = dashboard_sales_summary(account_id=int(account_id))
+                set_dashboard_summary(account_id, summary)
+    else:
+        summary = cached_summary
+
+    response = JsonResponse({"summary": summary})
     _no_store(response)
     return response
 
@@ -1906,8 +1967,25 @@ def products_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "unauthorized"}, status=401)
 
     if request.method == "GET":
-        products = list_products(account_id=int(account_id))
-        response = JsonResponse({"products": products})
+        pagination = _pagination_params(request)
+        if pagination is None:
+            return JsonResponse({"error": "invalid_pagination"}, status=400)
+        page, page_size = pagination
+        query = str(request.GET.get("q") or "").strip()
+        status = str(request.GET.get("status") or "").strip().lower()
+        category = str(request.GET.get("category") or "").strip()
+        if len(query) > 120 or status not in {"", "ativo", "inativo"} or len(category) > 120:
+            return JsonResponse({"error": "invalid_pagination"}, status=400)
+
+        result = list_products(
+            account_id=int(account_id),
+            page=page,
+            page_size=page_size,
+            query=query or None,
+            status=status or None,
+            category=category or None,
+        )
+        response = JsonResponse(result)
         _no_store(response)
         return response
 
@@ -1930,6 +2008,19 @@ def products_view(request: HttpRequest) -> JsonResponse:
         return response
 
     return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+
+@csrf_exempt
+def product_options_view(request: HttpRequest) -> JsonResponse:
+    account_id = _account_id_from_bearer(request)
+    if account_id is None:
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    if request.method != "GET":
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    response = JsonResponse({"options": list_product_options(account_id=int(account_id))})
+    _no_store(response)
+    return response
 
 
 @csrf_exempt
@@ -2529,8 +2620,22 @@ def inventory_stock_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "method_not_allowed"}, status=405)
 
     include_inactive = str(request.GET.get("includeInactive") or "true").strip().lower() == "true"
-    stock = get_stock_summary(int(account_id), include_inactive)
-    response = JsonResponse({"stock": stock})
+    pagination = _pagination_params(request)
+    if pagination is None:
+        return JsonResponse({"error": "invalid_pagination"}, status=400)
+    page, page_size = pagination
+    query = str(request.GET.get("q") or "").strip()
+    if len(query) > 120:
+        return JsonResponse({"error": "invalid_pagination"}, status=400)
+
+    result = get_stock_summary(
+        int(account_id),
+        include_inactive,
+        page=page,
+        page_size=page_size,
+        query=query or None,
+    )
+    response = JsonResponse(result)
     _no_store(response)
     return response
 

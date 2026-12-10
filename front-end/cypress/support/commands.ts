@@ -126,6 +126,19 @@ export const qaOrder = {
   carrier: null,
 }
 
+export const qaSale = {
+  id: 71,
+  clientId: qaClient.id,
+  clientName: qaClient.name,
+  purchasedAt: '2025-01-10',
+  amountCents: 12500,
+  status: 'pendente',
+  paymentMethodId: null,
+  installmentsCount: 1,
+  estimatedProfitCents: 0,
+  notes: 'Venda QA',
+}
+
 function responseFor(path: string, method: string, accountType: AccountType) {
   if (path === '/api/health') return { ok: true }
   if (path === '/api/auth/refresh' || path === '/api/auth/login' || path === '/api/auth/register') {
@@ -146,10 +159,47 @@ function responseFor(path: string, method: string, accountType: AccountType) {
       },
     }
   }
-  if (path === '/api/clients' && method === 'GET') return { clients: [qaClient] }
+  if (path === '/api/clients' && method === 'GET') {
+    return {
+      clients: [qaClient],
+      pagination: {
+        page: 1,
+        pageSize: 50,
+        totalItems: 1,
+        totalPages: 1,
+        statusCounts: { active: 1, inactive: 0 },
+      },
+    }
+    if (path === '/api/clients/options' && method === 'GET') {
+      return { options: [{ id: qaClient.id, name: qaClient.name, email: qaClient.email }] }
+    }
+  }
   if (path.match(/^\/api\/clients\/\d+$/) && method === 'GET') return { client: qaClient }
   if (path.match(/^\/api\/clients\/\d+\/purchases$/)) return { purchases: [] }
-  if (path === '/api/products' && method === 'GET') return { products: [qaProduct] }
+  if (path === '/api/sales' && method === 'GET') {
+    return {
+      sales: [qaSale],
+      pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+    }
+  }
+  if (path === '/api/products' && method === 'GET') {
+    return {
+      products: [qaProduct],
+      pagination: {
+        page: 1,
+        pageSize: 50,
+        totalItems: 1,
+        totalPages: 1,
+        statusCounts: { active: 1, inactive: 0 },
+        stockCounts: { critical: 0, low: 0, medium: 0 },
+        stockValueCents: qaProduct.costCents * qaProduct.stockQuantity,
+      },
+      categories: [qaProduct.category],
+    }
+    if (path === '/api/products/options' && method === 'GET') {
+      return { options: [{ id: qaProduct.id, name: qaProduct.name, unit: qaProduct.unit }] }
+    }
+  }
   if (path === '/api/inventory/alerts' && method === 'GET') return { alerts: [], expiryWindowDays: 30 }
   if (path === '/api/finance/categories') return { categories: [] }
   if (path === '/api/finance/transactions') return { transactions: [] }

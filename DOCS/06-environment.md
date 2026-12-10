@@ -25,6 +25,17 @@ As variáveis são usadas para:
 - `CORS_ALLOWED_ORIGINS`
 - `AUTH_COOKIE_SECURE`
 - `AUTH_COOKIE_SAMESITE`
+- `POSTGRES_POOL_MIN_SIZE` / `POSTGRES_POOL_MAX_SIZE` / `POSTGRES_POOL_TIMEOUT_SECONDS`
+- `GUNICORN_WORKERS` / `GUNICORN_THREADS`
+
+O backend usa Gunicorn com pool de conexões PostgreSQL. Os valores padrão são 1 conexão
+mínima, 6 máximas por processo e timeout de 30 segundos. Para carga, ajuste o número
+de workers/threads via `GUNICORN_WORKERS` e `GUNICORN_THREADS` sem ultrapassar o limite
+`max_connections` do PostgreSQL.
+
+A configuração padrão usa 7 workers e 10 threads por worker. Com 6 conexões máximas
+por worker, há no máximo 42 conexões PostgreSQL simultâneas, mantendo margem abaixo
+do limite de 100 conexões.
 
 WhatsApp:
 

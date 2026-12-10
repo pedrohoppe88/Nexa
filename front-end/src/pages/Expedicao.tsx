@@ -34,7 +34,7 @@ import {
 import * as QRCode from 'qrcode'
 import Logo from '../components/Logo'
 import { useAuth } from '../context/AuthContext'
-import { productsApi, Product } from '../api/products'
+import { productsApi, ProductOption } from '../api/products'
 import { b2bApi, Batch, B2BOrder, ReverseTraceResult } from '../api/b2b'
 
 const navItems = [
@@ -65,7 +65,7 @@ export default function Expedicao() {
   // Dados
   const [orders, setOrders] = useState<B2BOrder[]>([])
   const [batches, setBatches] = useState<Batch[]>([])
-  const [products, setProducts] = useState<Product[]>([])
+  const [products, setProducts] = useState<ProductOption[]>([])
 
   // Modal Novo Lote
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false)
@@ -104,11 +104,11 @@ export default function Expedicao() {
       const [ordersRes, batchesRes, prodsRes] = await Promise.all([
         b2bApi.listOrders(token),
         b2bApi.listBatches(token),
-        productsApi.list(token),
+        productsApi.options(token),
       ])
       setOrders(ordersRes.orders || [])
       setBatches(batchesRes.batches || [])
-      setProducts(prodsRes.products || [])
+      setProducts(prodsRes.options || [])
     } catch (err: any) {
       setError(err?.message || 'Falha ao carregar dados de expedição.')
     } finally {

@@ -216,9 +216,21 @@ export default function Products() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'todos' | ProductStatus>('todos')
   const [categoryFilter, setCategoryFilter] = useState<string>('todas')
   const [products, setProducts] = useState<Product[]>([])
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({
+    page: 1,
+    pageSize: 50,
+    totalItems: 0,
+    totalPages: 0,
+    statusCounts: { active: 0, inactive: 0 },
+    stockCounts: { critical: 0, low: 0, medium: 0 },
+    stockValueCents: 0,
+  })
+  const [categories, setCategories] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState<string | null>(null)
 
@@ -258,14 +270,27 @@ export default function Products() {
   }
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(query), 300)
+    return () => window.clearTimeout(timeout)
+  }, [query])
+
+  useEffect(() => {
     let cancelled = false
     if (!token) return
     setLoading(true)
     setPageError(null)
-    productsApi.list(token)
+    productsApi.list(token, {
+      page,
+      pageSize: 50,
+      q: debouncedQuery.trim() || undefined,
+      status: statusFilter === 'todos' ? undefined : statusFilter,
+      category: categoryFilter === 'todas' ? undefined : categoryFilter,
+    })
       .then((data) => {
         if (cancelled) return
         setProducts(Array.isArray(data.products) ? data.products : [])
+        setPagination(data.pagination)
+        setCategories(data.categories)
         setLoading(false)
       })
       .catch((err) => {
@@ -278,49 +303,17 @@ export default function Products() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, page, debouncedQuery, statusFilter, categoryFilter])
 
-  const categories = useMemo(() => {
-    const set = new Set<string>()
-    for (const p of products) {
-      if (p.category) set.add(p.category)
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  }, [products])
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return products
-      .filter((p) => (statusFilter === 'todos' ? true : p.status === statusFilter))
-      .filter((p) => (categoryFilter === 'todas' ? true : (p.category || '') === categoryFilter))
-      .filter((p) => {
-        if (!q) return true
-        return (
-          p.name.toLowerCase().includes(q) ||
-          (p.sku || '').toLowerCase().includes(q) ||
-          (p.barcode || '').toLowerCase().includes(q) ||
-          (p.category || '').toLowerCase().includes(q)
-        )
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-  }, [products, query, statusFilter, categoryFilter])
-
-  const totals = useMemo(() => {
-    const active = products.filter((p) => p.status === 'ativo').length
-    const inactive = products.length - active
-    const criticalStock = products.filter((p) => p.status === 'ativo' && p.stockQuantity <= 0).length
-    const lowStock = products.filter(
-      (p) => p.status === 'ativo' && p.stockQuantity > 0 && p.stockQuantity <= p.stockMin,
-    ).length
-    const mediumStock = products.filter(
-      (p) => p.status === 'ativo' && p.stockMin > 0 && p.stockQuantity > p.stockMin && p.stockQuantity <= p.stockMin * 2,
-    ).length
-    const stockValueCents = products.reduce(
-      (sum, p) => sum + Math.round(p.costCents * p.stockQuantity),
-      0,
-    )
-    return { active, inactive, criticalStock, lowStock, mediumStock, stockValueCents }
-  }, [products])
+  const filtered = products
+  const totals = {
+    active: pagination.statusCounts.active,
+    inactive: pagination.statusCounts.inactive,
+    criticalStock: pagination.stockCounts.critical,
+    lowStock: pagination.stockCounts.low,
+    mediumStock: pagination.stockCounts.medium,
+    stockValueCents: pagination.stockValueCents,
+  }
 
   const initials = initialsFromName(user?.name || 'U')
 
@@ -583,7 +576,10 @@ export default function Products() {
                 className="input w-80 pl-10"
                 placeholder="Buscar por nome, SKU, código ou categoria..."
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setPage(1)
+                }}
               />
             </div>
           </div>
@@ -739,7 +735,10 @@ export default function Products() {
                   data-testid="products-status-filter-select"
                   className="input"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as 'todos' | ProductStatus)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as 'todos' | ProductStatus)
+                    setPage(1)
+                  }}
                 >
                   <option value="todos">Todos os status</option>
                   <option value="ativo">Ativos</option>
@@ -751,7 +750,10 @@ export default function Products() {
                   data-testid="products-category-filter-select"
                   className="input"
                   value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value)
+                    setPage(1)
+                  }}
                 >
                   <option value="todas">Todas as categorias</option>
                   {categories.map((c) => (
@@ -762,7 +764,30 @@ export default function Products() {
                 </select>
               </div>
               <div data-testid="products-count" className="text-sm text-slate-500">
-                {loading ? 'Carregando...' : `${filtered.length} produtos`}
+                {loading ? 'Carregando...' : `${pagination.totalItems} produtos`}
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-200 px-5 py-4 text-sm text-slate-600">
+                <span>
+                  Página {pagination.page} de {Math.max(pagination.totalPages, 1)}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-200 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={pagination.page <= 1 || loading}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-200 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={pagination.page >= pagination.totalPages || loading}
+                    onClick={() => setPage((current) => current + 1)}
+                  >
+                    Próxima
+                  </button>
+                </div>
               </div>
             </div>
 

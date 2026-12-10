@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import IntegrityError, connection, transaction
 
 from nexa_backend.db_finance import create_sale_receivables, upsert_sale_revenue
+from nexa_backend.dashboard_cache import invalidate_dashboard_summary
 
 
 def _format_cpf_cnpj(value: str | None) -> str | None:
@@ -84,57 +85,148 @@ def _row_to_client(row) -> dict:
     }
 
 
-def list_clients(*, account_id: int) -> list[dict]:
+def list_clients(
+    *,
+    account_id: int,
+    page: int,
+    page_size: int,
+    query: str | None,
+    status: str | None,
+) -> dict:
+    filters = ["c.account_id = %s"]
+    params: list[object] = [int(account_id)]
+
+    if query:
+        search = f"%{query.lower()}%"
+        filters.append(
+            """
+            (
+              lower(c.name) like %s
+              or lower(c.email) like %s
+              or lower(coalesce(c.cpf_cnpj, '')) like %s
+              or lower(coalesce(c.client_type, '')) like %s
+              or lower(coalesce(c.city, '')) like %s
+              or lower(coalesce(c.state, '')) like %s
+            )
+            """
+        )
+        params.extend([search] * 6)
+
+    base_filter_sql = " and ".join(filters)
+
+    if status:
+        filters.append("c.status = %s")
+        params.append(status)
+
+    filter_sql = " and ".join(filters)
+    offset = (page - 1) * page_size
+
     with connection.cursor() as cursor:
         cursor.execute(
-            """
+            f"""
             select
-              id,
-              name,
-              email,
-              phone,
-              cpf_cnpj,
-              client_type,
-              birth_date,
-              city,
-              state,
-              cep,
-              address_street,
-              address_number,
-              address_complement,
-              address_neighborhood,
-              address,
-              social,
-              preferences,
-              company,
-              status,
-              last_contact_at,
-              total_spend_cents,
-              coalesce(pagg.purchases_count, 0) as purchases_count,
-              coalesce(pagg.avg_ticket_cents, 0) as avg_ticket_cents,
-              pagg.recurrence_days as recurrence_days,
-              pagg.last_purchase_at as last_purchase_at
+              count(*)::int,
+              count(*) filter (where c.status = 'ativo')::int,
+              count(*) filter (where c.status = 'inativo')::int
             from public.clients c
-            left join lateral (
+            where {base_filter_sql}
+            """,
+            params[: len(params) - (1 if status else 0)],
+        )
+        total_items, active_items, inactive_items = cursor.fetchone()
+        total_items = int(total_items)
+        active_items = int(active_items)
+        inactive_items = int(inactive_items)
+
+        if status:
+            cursor.execute(
+                f"select count(*)::int from public.clients c where {filter_sql}",
+                params,
+            )
+            total_items = int(cursor.fetchone()[0])
+
+        cursor.execute(
+            f"""
+            with filtered_clients as (
+              select c.id
+              from public.clients c
+              where {filter_sql}
+            ),
+            paged_clients as (
+              select c.*
+              from public.clients c
+              join filtered_clients f on f.id = c.id
+              order by c.name asc, c.id asc
+              limit %s offset %s
+            ),
+            purchase_stats as (
               select
+                p.client_id,
                 count(*)::int as purchases_count,
-                round(avg(amount_cents))::bigint as avg_ticket_cents,
+                round(avg(p.amount_cents))::bigint as avg_ticket_cents,
                 case
                   when count(*) >= 2
-                    then round(extract(epoch from (max(purchased_at) - min(purchased_at))) / 86400 / (count(*) - 1))::int
+                    then round(
+                      extract(epoch from (max(p.purchased_at) - min(p.purchased_at)))
+                      / 86400
+                      / (count(*) - 1)
+                    )::int
                   else null
                 end as recurrence_days,
-                max(purchased_at) as last_purchase_at
+                max(p.purchased_at) as last_purchase_at
               from public.client_purchases p
-              where p.account_id = c.account_id
-                and p.client_id = c.id
-            ) pagg on true
-            where account_id = %s
-            order by name asc, id asc
+              join paged_clients c on c.id = p.client_id
+              where p.account_id = %s
+              group by p.client_id
+            )
+            select
+              c.id,
+              c.name,
+              c.email,
+              c.phone,
+              c.cpf_cnpj,
+              c.client_type,
+              c.birth_date,
+              c.city,
+              c.state,
+              c.cep,
+              c.address_street,
+              c.address_number,
+              c.address_complement,
+              c.address_neighborhood,
+              c.address,
+              c.social,
+              c.preferences,
+              c.company,
+              c.status,
+              c.last_contact_at,
+              c.total_spend_cents,
+              coalesce(p.purchases_count, 0) as purchases_count,
+              coalesce(p.avg_ticket_cents, 0) as avg_ticket_cents,
+              p.recurrence_days,
+              p.last_purchase_at
+            from paged_clients c
+            left join purchase_stats p on p.client_id = c.id
+            order by c.name asc, c.id asc
             """,
-            [int(account_id)],
+            [*params, int(page_size), int(offset), int(account_id)],
         )
-        return [_row_to_client(row) for row in cursor.fetchall()]
+        clients = [_row_to_client(row) for row in cursor.fetchall()]
+
+    total_pages = (total_items + page_size - 1) // page_size
+    return {
+        "clients": clients,
+        "pagination": {
+            "page": page,
+            "pageSize": page_size,
+            "totalItems": total_items,
+            "totalPages": total_pages,
+            "statusCounts": {
+                "active": active_items,
+                "inactive": inactive_items,
+            },
+        },
+    }
 
 
 def get_client(*, account_id: int, client_id: int) -> dict | None:
@@ -729,6 +821,7 @@ def add_client_purchase(
                 payment_method_id=int(payment_method_id_row) if payment_method_id_row is not None else None,
             )
 
+        invalidate_dashboard_summary(int(account_id))
         return {
             "id": int(purchase_id),
             "purchasedAt": purchased_at_row.isoformat() if purchased_at_row else None,
@@ -776,6 +869,7 @@ def delete_client_purchase(*, account_id: int, client_id: int, purchase_id: int)
             """,
             [int(amount_cents or 0), int(account_id), int(client_id)],
         )
+        invalidate_dashboard_summary(int(account_id))
         return True
 
 
@@ -786,17 +880,56 @@ def list_sales(
     client_id: int | None = None,
     purchased_from: str | None = None,
     purchased_to: str | None = None,
-    limit: int = 200,
-    offset: int = 0,
-) -> list[dict]:
+    page: int = 1,
+    page_size: int = 50,
+    status: str | None = None,
+) -> dict:
     query = str(q or "").strip()
     like = f"%{query}%" if query else ""
-    safe_limit = min(500, max(1, int(limit)))
-    safe_offset = max(0, int(offset))
+    safe_page = max(1, int(page))
+    safe_page_size = min(100, max(1, int(page_size)))
+    safe_offset = (safe_page - 1) * safe_page_size
+    filters = [
+        "p.account_id = %s",
+        "(%s::bigint is null or p.client_id = %s::bigint)",
+        "(%s::timestamptz is null or p.purchased_at >= %s::timestamptz)",
+        "(%s::timestamptz is null or p.purchased_at <= %s::timestamptz)",
+        "(%s = '' or c.name ilike %s or c.email ilike %s or coalesce(p.notes, '') ilike %s)",
+    ]
+    params: list[object] = [
+        int(account_id),
+        int(client_id) if client_id is not None else None,
+        int(client_id) if client_id is not None else None,
+        str(purchased_from) if purchased_from else None,
+        str(purchased_from) if purchased_from else None,
+        str(purchased_to) if purchased_to else None,
+        str(purchased_to) if purchased_to else None,
+        like,
+        like,
+        like,
+        like,
+    ]
+    if status:
+        filters.append("p.status = %s")
+        params.append(status)
+    filter_sql = " and ".join(filters)
 
     with connection.cursor() as cursor:
         cursor.execute(
-            """
+            f"""
+            select count(*)::int
+            from public.client_purchases p
+            join public.clients c
+              on c.account_id = p.account_id
+             and c.id = p.client_id
+            where {filter_sql}
+            """,
+            params,
+        )
+        total_items = int(cursor.fetchone()[0])
+
+        cursor.execute(
+            f"""
             select
               p.id,
               p.client_id,
@@ -805,6 +938,7 @@ def list_sales(
               p.purchased_at,
               p.amount_cents,
               p.status,
+              p.payment_method_id,
               p.installments_count,
               p.estimated_cost_cents,
               p.estimated_profit_cents,
@@ -813,30 +947,12 @@ def list_sales(
             join public.clients c
               on c.account_id = p.account_id
              and c.id = p.client_id
-            where p.account_id = %s
-              and (%s::bigint is null or p.client_id = %s::bigint)
-              and (%s::timestamptz is null or p.purchased_at >= %s::timestamptz)
-              and (%s::timestamptz is null or p.purchased_at <= %s::timestamptz)
-              and (%s = '' or c.name ilike %s or c.email ilike %s or coalesce(p.notes, '') ilike %s)
+            where {filter_sql}
             order by p.purchased_at desc, p.id desc
             limit %s
             offset %s
             """,
-            [
-                int(account_id),
-                int(client_id) if client_id is not None else None,
-                int(client_id) if client_id is not None else None,
-                str(purchased_from) if purchased_from else None,
-                str(purchased_from) if purchased_from else None,
-                str(purchased_to) if purchased_to else None,
-                str(purchased_to) if purchased_to else None,
-                like,
-                like,
-                like,
-                like,
-                safe_limit,
-                safe_offset,
-            ],
+            [*params, safe_page_size, safe_offset],
         )
         out = []
         for (
@@ -847,6 +963,7 @@ def list_sales(
             purchased_at,
             amount_cents,
             status,
+            payment_method_id,
             installments_count,
             estimated_cost_cents,
             estimated_profit_cents,
@@ -861,42 +978,43 @@ def list_sales(
                     "purchasedAt": purchased_at.isoformat() if purchased_at else None,
                     "amountCents": int(amount_cents or 0),
                     "status": str(status or "pago"),
+                    "paymentMethodId": int(payment_method_id) if payment_method_id is not None else None,
                     "installmentsCount": int(installments_count or 1),
                     "estimatedCostCents": int(estimated_cost_cents or 0),
                     "estimatedProfitCents": int(estimated_profit_cents or 0),
                     "notes": str(notes) if notes else None,
                 }
             )
-        return out
+    return {
+        "sales": out,
+        "pagination": {
+            "page": safe_page,
+            "pageSize": safe_page_size,
+            "totalItems": total_items,
+            "totalPages": (total_items + safe_page_size - 1) // safe_page_size,
+        },
+    }
 
 
-def count_clients(*, account_id: int) -> int:
+def list_client_options(*, account_id: int) -> list[dict]:
     with connection.cursor() as cursor:
         cursor.execute(
-            "select count(*)::int from public.clients where account_id = %s",
+            """
+            select id, name, email
+            from public.clients
+            where account_id = %s
+            order by name asc, id asc
+            """,
             [int(account_id)],
         )
-        row = cursor.fetchone()
-        return int(row[0] or 0) if row else 0
+        return [
+            {"id": int(client_id), "name": str(name), "email": str(email)}
+            for client_id, name, email in cursor.fetchall()
+        ]
 
 
 def dashboard_sales_summary(*, account_id: int) -> dict:
     with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            select
-              coalesce(sum(case when status = 'pago' then amount_cents else 0 end), 0)::bigint as revenue_cents,
-              count(*)::int as sales_count,
-              coalesce(round(avg(case when status = 'pago' then amount_cents else null end)), 0)::bigint as avg_ticket_cents
-            from public.client_purchases
-            where account_id = %s
-              and purchased_at >= date_trunc('month', now())
-              and purchased_at < (date_trunc('month', now()) + interval '1 month')
-            """,
-            [int(account_id)],
-        )
-        revenue_cents, sales_count, avg_ticket_cents = cursor.fetchone() or (0, 0, 0)
-
         cursor.execute(
             """
             with months as (
@@ -906,7 +1024,18 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
                 interval '1 month'
               ) as m
             ),
-            agg as (
+            monthly as (
+              select
+                (select count(*)::int from public.clients where account_id = %s) as clients_total,
+                coalesce(sum(case when status = 'pago' then amount_cents else 0 end), 0)::bigint as revenue_cents,
+                count(*)::int as sales_count,
+                coalesce(round(avg(case when status = 'pago' then amount_cents else null end)), 0)::bigint as avg_ticket_cents
+              from public.client_purchases
+              where account_id = %s
+                and purchased_at >= date_trunc('month', now())
+                and purchased_at < (date_trunc('month', now()) + interval '1 month')
+            ),
+            series_agg as (
               select
                 date_trunc('month', purchased_at) as m,
                 coalesce(sum(case when status = 'pago' then amount_cents else 0 end), 0)::bigint as revenue_cents
@@ -915,60 +1044,94 @@ def dashboard_sales_summary(*, account_id: int) -> dict:
                 and purchased_at >= (select min(m) from months)
                 and purchased_at < (date_trunc('month', now()) + interval '1 month')
               group by 1
+            ),
+            series as (
+              select
+                to_char(months.m, 'YYYY-MM') as month,
+                coalesce(series_agg.revenue_cents, 0)::bigint as revenue_cents
+              from months
+              left join series_agg on series_agg.m = months.m
+              order by months.m asc
+            ),
+            recent as (
+              select
+                p.id,
+                p.client_id,
+                c.name,
+                p.purchased_at,
+                p.amount_cents,
+                p.status,
+                p.installments_count,
+                p.estimated_profit_cents,
+                p.notes
+              from public.client_purchases p
+              join public.clients c
+                on c.account_id = p.account_id
+               and c.id = p.client_id
+              where p.account_id = %s
+              order by p.purchased_at desc, p.id desc
+              limit 8
             )
             select
-              to_char(months.m, 'YYYY-MM') as month,
-              coalesce(agg.revenue_cents, 0)::bigint as revenue_cents
-            from months
-            left join agg on agg.m = months.m
-            order by months.m asc
+              monthly.clients_total,
+              monthly.revenue_cents,
+              monthly.sales_count,
+              monthly.avg_ticket_cents,
+              coalesce(
+                (select jsonb_agg(jsonb_build_object(
+                  'month', series.month,
+                  'revenueCents', series.revenue_cents
+                ) order by series.month) from series),
+                '[]'::jsonb
+              ),
+              coalesce(
+                (select jsonb_agg(jsonb_build_object(
+                  'id', recent.id,
+                  'clientId', recent.client_id,
+                  'clientName', recent.name,
+                  'purchasedAt', recent.purchased_at,
+                  'amountCents', recent.amount_cents,
+                  'status', recent.status,
+                  'installmentsCount', recent.installments_count,
+                  'estimatedProfitCents', recent.estimated_profit_cents,
+                  'notes', recent.notes
+                ) order by recent.purchased_at desc, recent.id desc) from recent),
+                '[]'::jsonb
+              )
+            from monthly
             """,
-            [int(account_id)],
+            [int(account_id), int(account_id), int(account_id), int(account_id)],
         )
-        series = [{"month": str(m), "revenueCents": int(rc or 0)} for (m, rc) in cursor.fetchall()]
-
-        cursor.execute(
-            """
-            select
-              p.id,
-              p.client_id,
-              c.name,
-              p.purchased_at,
-              p.amount_cents,
-              p.status,
-              p.installments_count,
-              p.estimated_profit_cents,
-              p.notes
-            from public.client_purchases p
-            join public.clients c
-              on c.account_id = p.account_id
-             and c.id = p.client_id
-            where p.account_id = %s
-            order by p.purchased_at desc, p.id desc
-            limit 8
-            """,
-            [int(account_id)],
-        )
-        recent_sales = []
-        for sale_id, client_id, client_name, purchased_at, amount_cents, status, installments_count, estimated_profit_cents, notes in cursor.fetchall():
-            recent_sales.append(
-                {
-                    "id": int(sale_id),
-                    "clientId": int(client_id),
-                    "clientName": str(client_name or ""),
-                    "purchasedAt": purchased_at.isoformat() if purchased_at else None,
-                    "amountCents": int(amount_cents or 0),
-                    "status": str(status or "pago"),
-                    "installmentsCount": int(installments_count or 1),
-                    "estimatedProfitCents": int(estimated_profit_cents or 0),
-                    "notes": str(notes) if notes else None,
-                }
-            )
+        clients_total, revenue_cents, sales_count, avg_ticket_cents, series, recent_sales = cursor.fetchone()
+        if isinstance(series, str):
+            series = json.loads(series)
+        if isinstance(recent_sales, str):
+            recent_sales = json.loads(recent_sales)
 
         return {
+            "clientsTotal": int(clients_total or 0),
             "revenueMonthCents": int(revenue_cents or 0),
             "salesMonthCount": int(sales_count or 0),
             "avgTicketMonthCents": int(avg_ticket_cents or 0),
-            "series": series,
-            "recentSales": recent_sales,
+            "series": [
+                {
+                    "month": str(item["month"]),
+                    "revenueCents": int(item["revenueCents"] or 0),
+                }
+                for item in series
+            ],
+            "recentSales": [
+                {
+                    "id": int(item["id"]),
+                    "clientId": int(item["clientId"]),
+                    "clientName": str(item["clientName"] or ""),
+                    "purchasedAt": item["purchasedAt"],
+                    "amountCents": int(item["amountCents"] or 0),
+                    "status": str(item["status"] or "pago"),
+                    "installmentsCount": int(item["installmentsCount"] or 1),
+                    "estimatedProfitCents": int(item["estimatedProfitCents"] or 0),
+                    "notes": str(item["notes"]) if item["notes"] else None,
+                }
+                for item in recent_sales
+            ],
         }

@@ -81,12 +81,45 @@ ASGI_APPLICATION = "nexa_backend.asgi.application"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
+        "ENGINE": os.environ.get(
+            "POSTGRES_ENGINE",
+            "django.db.backends.postgresql",
+        ),
         "NAME": os.environ.get("POSTGRES_DB", "nexa"),
         "USER": os.environ.get("POSTGRES_USER", "nexa"),
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "nexa"),
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": 0,
+        "OPTIONS": {
+            "pool": {
+                "min_size": int(os.environ.get("POSTGRES_POOL_MIN_SIZE", "1")),
+                "max_size": int(os.environ.get("POSTGRES_POOL_MAX_SIZE", "10")),
+                "timeout": int(os.environ.get("POSTGRES_POOL_TIMEOUT_SECONDS", "30")),
+            },
+        },
+    }
+}
+
+CACHE_BACKEND = os.environ.get(
+    "CACHE_BACKEND",
+    "django.core.cache.backends.locmem.LocMemCache",
+)
+CACHES = {
+    "default": {
+        "BACKEND": CACHE_BACKEND,
+        "LOCATION": os.environ.get("CACHE_LOCATION", "nexa-local-cache"),
+        "KEY_PREFIX": "nexa",
+        "TIMEOUT": 15,
+        **(
+            {
+                "OPTIONS": {
+                    "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                },
+            }
+            if CACHE_BACKEND == "django_redis.cache.RedisCache"
+            else {}
+        ),
     }
 }
 

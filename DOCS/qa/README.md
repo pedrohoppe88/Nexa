@@ -10,6 +10,7 @@ Este diretório organiza os artefatos de QA por tipo de validação. A etapa atu
 | Automação funcional da interface | Fluxos do navegador automatizados com Cypress e APIs isoladas por stubs | [Suíte Cypress](./cypress/README.md) — 81 casos automatizados; não valida integração ou persistência no backend |
 | Caixa branca | Unidades e caminhos internos do front-end/backend | [Front-end](./caixa-branca/front-end/00-visao-geral-e-matriz.md); inventários existentes devem ser tratados como especificações, não como prova de execução |
 | Caixa preta / E2E integrado | Contratos reais entre interface, API e serviços | [Planejamento](./caixa-preta/README.md); camada integrada permanece separada da suíte Cypress isolada |
+| Performance / carga | Capacidade, latência e erros sob concorrência | [Teste de carga k6](../../performance/k6/README.md) |
 
 ## Estrutura
 

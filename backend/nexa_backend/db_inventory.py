@@ -2,6 +2,7 @@ import json
 from decimal import Decimal
 from django.db import connection, transaction, IntegrityError
 from datetime import date
+from nexa_backend.dashboard_cache import invalidate_dashboard_summary
 
 def _to_decimal(val):
     if val is None: return Decimal("0")
@@ -35,6 +36,7 @@ def register_movement(account_id, product_id, type, quantity, batch_id=None, rea
             SET stock_quantity = stock_quantity + %s, updated_at = now()
             WHERE id = %s AND account_id = %s
         """, [quantity, product_id, account_id])
+        invalidate_dashboard_summary(int(account_id))
 
 def get_batches_fefo(account_id, product_id):
     """
@@ -113,32 +115,81 @@ def get_movements(account_id, movement_type=None, product_id=None):
         columns = [col[0] for col in cursor.description]
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
-def get_stock_summary(account_id, include_inactive=True):
+def get_stock_summary(
+    account_id,
+    include_inactive=True,
+    page=1,
+    page_size=50,
+    query=None,
+):
     """
     Retorna o estoque atual consolidado por produto.
     """
+    filters = ["p.account_id = %s"]
+    params = [int(account_id)]
+    if not include_inactive:
+        filters.append("p.status = 'ativo'")
+    if query:
+        filters.append("(lower(p.name) like %s or lower(coalesce(p.sku, '')) like %s)")
+        search = f"%{query.lower()}%"
+        params.extend([search, search])
+
+    filter_sql = " and ".join(filters)
+    offset = (page - 1) * page_size
+
     with connection.cursor() as cursor:
-        query = """
-            SELECT 
-                p.id as product_id,
-                p.name,
-                p.sku,
-                p.status,
-                p.stock_quantity,
-                p.stock_min,
-                p.unit,
-                (SELECT count(*) FROM public.product_batches b WHERE b.product_id = p.id AND b.quantity > 0) as active_batches
-            FROM public.products p
-            WHERE p.account_id = %s
-        """
-        params = [account_id]
-        
-        if not include_inactive:
-            query += " AND p.status = 'ativo'"
-            
-        cursor.execute(query, params)
+        cursor.execute(
+            f"select count(*)::int from public.products p where {filter_sql}",
+            params,
+        )
+        total_items = int(cursor.fetchone()[0])
+
+        cursor.execute(
+            f"""
+            with paged_products as (
+              select p.id
+              from public.products p
+              where {filter_sql}
+              order by lower(p.name) asc, p.id asc
+              limit %s offset %s
+            ),
+            batch_stats as (
+              select
+                b.product_id,
+                count(*)::int as active_batches
+              from public.product_batches b
+              join paged_products p on p.id = b.product_id
+              where b.account_id = %s and b.quantity > 0
+              group by b.product_id
+            )
+            select
+              p.id as product_id,
+              p.name,
+              p.sku,
+              p.status,
+              p.stock_quantity,
+              p.stock_min,
+              p.unit,
+              coalesce(b.active_batches, 0) as active_batches
+            from paged_products page
+            join public.products p on p.id = page.id
+            left join batch_stats b on b.product_id = p.id
+            order by lower(p.name) asc, p.id asc
+            """,
+            [*params, int(page_size), int(offset), int(account_id)],
+        )
         columns = [col[0] for col in cursor.description]
-        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        stock = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+    return {
+        "stock": stock,
+        "pagination": {
+            "page": page,
+            "pageSize": page_size,
+            "totalItems": total_items,
+            "totalPages": (total_items + page_size - 1) // page_size,
+        },
+    }
 
 
 def get_inventory_alerts(account_id, expiration_window_days=30):

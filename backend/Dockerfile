@@ -12,4 +12,4 @@ COPY . /app
 
 EXPOSE 8000
 
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+CMD ["gunicorn", "nexa_backend.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "7", "--threads", "10", "--worker-class", "gthread", "--timeout", "60", "--keep-alive", "5", "--backlog", "2048", "--max-requests", "1000", "--max-requests-jitter", "50"]

@@ -327,18 +327,30 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!token || climaCityLoaded) return
-    fetch(`${apiBaseUrl()}/api/clients`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-      credentials: 'include',
-    })
-      .then(async (res) => {
+    const loadClientCity = async () => {
+      let page = 1
+      let totalPages = 1
+
+      while (page <= totalPages) {
+        const res = await fetch(`${apiBaseUrl()}/api/clients?page=${page}&pageSize=100`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+        })
         if (!res.ok) return
         const data = (await res.json().catch(() => ({}))) as any
         const clients = Array.isArray(data?.clients) ? data.clients : []
         const city = clients.find((c: any) => c.city)?.city as string | undefined
-        if (city) setClimaCity(city)
-      })
+        if (city) {
+          setClimaCity(city)
+          return
+        }
+        totalPages = Math.max(Number(data?.pagination?.totalPages) || 1, 1)
+        page += 1
+      }
+    }
+
+    loadClientCity()
       .catch(() => {})
       .finally(() => setClimaCityLoaded(true))
   }, [token, climaCityLoaded])

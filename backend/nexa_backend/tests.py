@@ -5,14 +5,197 @@ from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.test import RequestFactory, SimpleTestCase
+from django.core.cache import cache
 
 from nexa_backend import db_accounts, db_inventory, views_b2b
-from nexa_backend.views import client_portal_access_view, inventory_alerts_view
+from nexa_backend.dashboard_cache import invalidate_dashboard_summary
+from nexa_backend.views import (
+    client_options_view,
+    client_portal_access_view,
+    clients_view,
+    dashboard_summary_view,
+    inventory_alerts_view,
+    inventory_stock_view,
+    product_options_view,
+    products_view,
+    sales_view,
+)
 
 
 BUYER_ACCOUNT_ID = 101
 SUPPLIER_ACCOUNT_ID = 202
 BUYER_CLIENT_ID = 303
+
+
+class DashboardCacheTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    @patch("nexa_backend.views.dashboard_sales_summary")
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_dashboard_summary_is_cached_and_invalidated(self, _account_id, dashboard_sales_summary):
+        dashboard_sales_summary.return_value = {
+            "clientsTotal": 1,
+            "revenueMonthCents": 100,
+            "salesMonthCount": 1,
+            "avgTicketMonthCents": 100,
+            "series": [],
+            "recentSales": [],
+        }
+        request = RequestFactory().get("/api/dashboard/summary")
+
+        first = dashboard_summary_view(request)
+        second = dashboard_summary_view(request)
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        dashboard_sales_summary.assert_called_once_with(account_id=SUPPLIER_ACCOUNT_ID)
+
+        invalidate_dashboard_summary(SUPPLIER_ACCOUNT_ID)
+        dashboard_summary_view(request)
+        self.assertEqual(dashboard_sales_summary.call_count, 2)
+
+
+class ClientsPaginationTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+
+    @patch("nexa_backend.views.list_clients")
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_list_clients_uses_pagination_filters(self, _account_id, list_clients):
+        list_clients.return_value = {
+            "clients": [],
+            "pagination": {
+                "page": 2,
+                "pageSize": 25,
+                "totalItems": 0,
+                "totalPages": 0,
+                "statusCounts": {"active": 0, "inactive": 0},
+            },
+        }
+        request = self.factory.get(
+            "/api/clients?page=2&pageSize=25&q=Acme&status=ativo",
+        )
+
+        response = clients_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        list_clients.assert_called_once_with(
+            account_id=SUPPLIER_ACCOUNT_ID,
+            page=2,
+            page_size=25,
+            query="Acme",
+            status="ativo",
+        )
+
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_list_clients_rejects_invalid_pagination(self, _account_id):
+        request = self.factory.get("/api/clients?page=0&pageSize=101")
+
+        response = clients_view(request)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content), {"error": "invalid_pagination"})
+
+
+class PerformancePaginationTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+
+    @patch("nexa_backend.views.list_products")
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_products_uses_pagination_filters(self, _account_id, list_products):
+        list_products.return_value = {
+            "products": [],
+            "pagination": {},
+            "categories": [],
+        }
+        request = self.factory.get(
+            "/api/products?page=2&pageSize=25&q=milho&status=ativo&category=Insumos",
+        )
+
+        response = products_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        list_products.assert_called_once_with(
+            account_id=SUPPLIER_ACCOUNT_ID,
+            page=2,
+            page_size=25,
+            query="milho",
+            status="ativo",
+            category="Insumos",
+        )
+
+    @patch("nexa_backend.views.get_stock_summary")
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_inventory_stock_uses_pagination(self, _account_id, get_stock_summary):
+        get_stock_summary.return_value = {"stock": [], "pagination": {}}
+        request = self.factory.get(
+            "/api/inventory/stock?page=3&pageSize=20&includeInactive=false&q=milho",
+        )
+
+        response = inventory_stock_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        get_stock_summary.assert_called_once_with(
+            SUPPLIER_ACCOUNT_ID,
+            False,
+            page=3,
+            page_size=20,
+            query="milho",
+        )
+
+    @patch("nexa_backend.views.list_sales")
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_sales_uses_pagination_filters(self, _account_id, list_sales):
+        list_sales.return_value = {"sales": [], "pagination": {}}
+        request = self.factory.get(
+            "/api/sales?page=2&pageSize=25&q=Cliente&clientId=303&status=pago",
+        )
+
+        response = sales_view(request)
+
+        self.assertEqual(response.status_code, 200)
+        list_sales.assert_called_once_with(
+            account_id=SUPPLIER_ACCOUNT_ID,
+            q="Cliente",
+            client_id=303,
+            purchased_from=None,
+            purchased_to=None,
+            page=2,
+            page_size=25,
+            status="pago",
+        )
+
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_performance_endpoints_reject_invalid_pagination(self, _account_id):
+        for view, path in (
+            (products_view, "/api/products?page=1&pageSize=101"),
+            (inventory_stock_view, "/api/inventory/stock?page=0"),
+            (sales_view, "/api/sales?page=1&pageSize=0"),
+        ):
+            with self.subTest(path=path):
+                response = view(self.factory.get(path))
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(json.loads(response.content), {"error": "invalid_pagination"})
+
+    @patch("nexa_backend.views.list_client_options", return_value=[{"id": 1, "name": "Cliente", "email": "c@test"}])
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_client_options_are_lightweight(self, _account_id, list_options):
+        response = client_options_view(self.factory.get("/api/clients/options"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)["options"][0]["name"], "Cliente")
+        list_options.assert_called_once_with(account_id=SUPPLIER_ACCOUNT_ID)
+
+    @patch("nexa_backend.views.list_product_options", return_value=[{"id": 1, "name": "Produto", "unit": "un"}])
+    @patch("nexa_backend.views._account_id_from_bearer", return_value=SUPPLIER_ACCOUNT_ID)
+    def test_product_options_are_lightweight(self, _account_id, list_options):
+        response = product_options_view(self.factory.get("/api/products/options"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)["options"][0]["unit"], "un")
+        list_options.assert_called_once_with(account_id=SUPPLIER_ACCOUNT_ID)
 
 
 class ClientPortalAccountResetTests(SimpleTestCase):

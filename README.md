@@ -89,6 +89,7 @@ Guias disponíveis na pasta `DOCS/`:
 - **Arquitetura & Reestruturação B2B**: [DOCS/17-arquitetura-reestruturacao-b2b.md](./DOCS/17-arquitetura-reestruturacao-b2b.md)
 - **Atualização B2B implementada**: [DOCS/b2b-fluxo-implementado.md](./DOCS/b2b-fluxo-implementado.md)
 - **Qualidade & Casos de Teste (QA)**: [DOCS/qa/README.md](./DOCS/qa/README.md)
+- **Teste de carga k6**: [performance/k6/README.md](./performance/k6/README.md)
 - **IA / Agente**: [DOCS/ai/README.md](./DOCS/ai/README.md)
 - **Fluxo B2B implementado**: seção [Fluxo B2B](#fluxo-b2b-implementado)
 
